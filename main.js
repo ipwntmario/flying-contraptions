@@ -1,9 +1,14 @@
 import './style.css'
+import { share as shareDialog, importBuild as importDialog } from './sharing.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import {
   createIcons,
+  Share2,
+  ClipboardPaste,
+  Download,
+  Link,
   Hammer,
   PersonStanding,
   Flame,
@@ -68,6 +73,10 @@ const $ = (q) => document.querySelector(q),
 const icons = () =>
   createIcons({
     icons: {
+      Share2,
+      ClipboardPaste,
+      Download,
+      Link,
       Axis3d,
       Waves,
       Wheat,
@@ -153,11 +162,12 @@ const courses = ['Meadow', 'Ocean', 'Paris']
 const courseOf = (entry) =>
   courses.includes(entry.course) ? entry.course : entry.dry === false ? 'Ocean' : 'Meadow'
 try {
-  Object.assign(db, JSON.parse(localStorage.getItem(key)))
+  const saved = JSON.parse(localStorage.getItem(key))
+  if (saved) Object.assign(db, saved, { course: courseOf(saved) })
 } catch {
   toast('Local saves are unavailable')
 }
-db.course = courseOf(db)
+db.course ??= 'Paris'
 delete db.dry
 function save() {
   try {
@@ -170,7 +180,7 @@ const library = presets.map((p, i) => ({ ...p, id: 'p' + i, fav: !!db.stars?.['p
 const lookup = (id) => [...library, ...db.builds].find((p) => p.id === id)
 const best = () => db.log.reduce((b, f) => Math.max(b, f.distance), 0)
 // Keep a fresh hangar empty until the starter is edited, named or flown.
-const starter = () => ({ id: null, name: 'Prototype ' + (db.count + 1), parts: [copy(mounts.fuselage)] })
+const starter = () => ({ id: null, name: 'Daredevil ' + (db.count + 1), parts: [copy(mounts.pilot)] })
 let build = copy(lookup(db.current)) ?? starter(),
   selection = -1,
   undo = [],
@@ -333,7 +343,9 @@ function preview(obj, a, spinning = false) {
   const box = new T.Box3().setFromObject(obj, true),
     center = box.getCenter(new V())
   const dir = new V(Math.sin(a), spinning ? 0.35 : 0.48, Math.cos(a))
-  previewCam.position.copy(center).addScaledVector(dir, 26)
+  const distance = Math.max(26, box.getSize(new V()).length())
+  previewCam.far = distance * 3
+  previewCam.position.copy(center).addScaledVector(dir, distance)
   previewCam.lookAt(center)
   previewCam.updateMatrixWorld()
   let extent
@@ -645,6 +657,7 @@ function stats() {
   $('#best').textContent = metres(best())
   $('#name span').textContent = build.name
   $('#launch').disabled = !build.parts.length
+  $('#share').disabled = !build.parts.length
   $('#undo').disabled = !undo.length
   $('#redo').disabled = !redo.length
 }
@@ -825,6 +838,8 @@ $('#fold').onclick = () => fold(true)
 $('#expand').onclick = () => fold(false)
 $('#new').onclick = () => fresh()
 $('#solo').onclick = () => fresh(true)
+$('#share').onclick = () => share(build)
+$('#import').onclick = () => importBuild()
 $('#name').onclick = () => rename(build)
 let previews = [],
   tab = 'All'
@@ -856,6 +871,25 @@ function modal(title, i, html, compact = false) {
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
   $('#close').blur()
+}
+function share(b) {
+  if (flight || !b.parts.length) return
+  shareDialog(b, modal, (design, draw) => {
+    previewRenderer.setSize(1260, 792)
+    try {
+      return draw(preview(assemble(design.parts), design.parts[0].id === 'pilot' ? 1.14 : 0.83))
+    } finally {
+      previewRenderer.setSize(420, 264)
+    }
+  })
+}
+function importBuild(initial = '') {
+  if (flight) return
+  importDialog(initial, modal, (design) => {
+    const entry = { ...design, id: newId(), imported: true }
+    db.builds.unshift(entry)
+    openBuild(entry)
+  })
 }
 function rename(b, returnToList = false) {
   modal(
@@ -927,7 +961,7 @@ function destroy(b) {
 function hangar(which = 'All') {
   if (flight) return
   tab = which
-  const tabs = ['All', 'My builds', 'Favorites', 'Premade', 'Archive']
+  const tabs = ['All', 'My builds', 'Imported', 'Favorites', 'Premade', 'Archive']
   modal(
     'Hangar',
     'warehouse',
@@ -939,19 +973,23 @@ function hangar(which = 'All') {
       icon('plus') +
       'New build</button></div>',
   )
-  $('#create').onclick = fresh
+  $('#create').onclick = () => fresh()
   all('.tabs button').forEach((b) => (b.onclick = () => hangar(b.textContent)))
-  const list = [...db.builds, ...library].filter((b) =>
-    tab === 'Archive'
-      ? b.archived
-      : !b.archived &&
-        (tab === 'All' || (tab === 'Premade' ? b.type : tab === 'Favorites' ? b.fav : !b.type)),
-  )
+  const list = [...db.builds, ...library].filter((b) => {
+    if (tab === 'Archive') return b.archived
+    if (b.archived) return false
+    if (tab === 'Premade') return b.type
+    if (tab === 'Favorites') return b.fav
+    if (tab === 'Imported') return b.imported
+    if (tab === 'My builds') return !b.type && !b.imported
+    return true
+  })
   if (!list.length)
     $('.hgrid').innerHTML =
       '<p>' +
       {
         Favorites: 'Star a design to keep it here.',
+        Imported: 'Paste a friend’s code using Import code in the workshop.',
         Archive: 'Archived contraptions will appear here.',
         'My builds': 'Modify a premade machine or start a new build to save it here.',
       }[tab] +
@@ -976,6 +1014,7 @@ function hangar(which = 'All') {
       '</div><div class="row"><span class="note">' +
       (b.type || b.parts.length + (b.parts.length === 1 ? ' part' : ' parts')) +
       '</span>' +
+      (!b.archived && b.parts.length ? btn(id + 's', 'share-2', 'Share contraption') : '') +
       (b.type
         ? ''
         : b.archived
@@ -990,6 +1029,7 @@ function hangar(which = 'All') {
     el.querySelector('.preview').onclick = b.archived ? null : use
     if (b.archived) $('#' + id + 'd').onclick = () => destroy(b)
     else {
+      if (b.parts.length) $('#' + id + 's').onclick = () => share(b)
       $('#' + id + 'n').onclick = () => rename(b, true)
       $('#' + id + 'f').onclick = () => favorite(b)
       if (!b.type) $('#' + id + 'a').onclick = () => archive(b)
@@ -1039,7 +1079,7 @@ function confirmReset() {
     'trash-2',
     `
     <p>This permanently erases your builds, favorites, archive, flight log, records, landing markers, memorials and settings for this game in this browser.</p>
-    <p>You’ll start again with one fuselage, Meadow and Film. The premade machines will still be in the Hangar.</p>
+    <p>You’ll start again with a solo pilot, Paris and Film. The premade machines will still be in the Hangar.</p>
     <p><b>This cannot be undone.</b></p>
     <div class="actions"><button id="cancel-reset" class="secondary">Cancel</button>
     <button id="confirm-reset" class="secondary danger">Erase game data</button></div>
@@ -1065,7 +1105,8 @@ $('#help').onclick = () => {
     'How to fly',
     'circle-help',
     `
-<p><b>1 · Choose a machine.</b> Add to your starting fuselage, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
+<p><b>1 · Choose a machine.</b> Equip your solo pilot, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
+<p><b>Trade designs.</b> Use Share beside the name to download a picture or copy a code or link. Choose Import code beside New build to paste a friend’s design. Find it in Hangar → Imported.</p>
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
 <p><b>Solo pilot.</b> Start with just the pilot. Click his body or choose Attach to before adding parts. Change Mounted on in the inspector to move a part. The equipment swings with his joints. Try a helmet parachute and press P.</p>
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
@@ -1493,6 +1534,14 @@ options()
 rebuild()
 center()
 soundBtn()
+function readShareLink() {
+  if (flight || !location.hash.startsWith('#build=')) return
+  const code = location.hash.slice(7)
+  window.history.replaceState(null, '', location.href.split('#')[0])
+  importBuild(code)
+}
+window.addEventListener('hashchange', readShareLink)
+readShareLink()
 let previous = performance.now(),
   lastPreview = 0
 function animate(now) {

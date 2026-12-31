@@ -6,7 +6,13 @@ Use a desktop browser with WebGL 2 enabled. To play offline, open the downloaded
 
 ## Workshop
 
-Your first session opens with a single fuselage. It becomes a saved design when you edit, name or launch it. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+Your first session opens in Paris with a solo pilot. He becomes a saved design when you edit, name or launch him. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+
+## Share a contraption
+
+Choose **Share** beside the name or use the share icon in the Hangar. Save a PNG postcard, copy a link or copy a build code. Friends can scan the QR code on the picture or open the link to review your design. For very large builds, the picture says **Scan to play** and opens the game. Send the code separately in that case.
+
+To import a code or link, choose **Import code** beside New build (the clipboard icon on phones), paste it and choose **Save & open**. Each import creates a separate copy in **Hangar → Imported**. Codes work offline and carry the name, parts in order, positions, rotations and body mounts. Flight history, settings and favorites stay on your device. Sharing supports up to 256 parts.
 
 ## Solo pilot
 
@@ -18,7 +24,7 @@ The pilot has nine limited joints at his neck, shoulders, elbows, hips and knees
 
 ## On location
 
-Use the two buttons above Launch to set the location and camera. Meadow and Film are the defaults. Click the location to cycle through Meadow, Ocean and Paris. Turn off Film to use the chase camera. The game remembers both settings.
+Use the two buttons above Launch to set the location and camera. Paris and Film are the defaults. Click the location to cycle through Meadow, Ocean and Paris. Turn off Film to use the chase camera. The game remembers both settings.
 
 In Paris the workshop and memorial hill overlook the city. Launch transfers your machine to a ramp at the top of the Eiffel Tower, 300 m above a cobbled boulevard. Film opens with a wide shot of the tower. Families wave as the aircraft comes down. After touchdown they cheer or quietly shuffle off, with a few remarks in French. Try The Kestrel and Heavy Lifter to see both outcomes. Paris has its own landing markers. The personal best covers all three locations.
 

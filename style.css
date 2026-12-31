@@ -500,7 +500,7 @@ dialog,
 }
 #parts,
 #expand,
-#name,
+#titlebar,
 #stats,
 #inspector,
 #gauges {
@@ -637,10 +637,16 @@ option {
   background: #ffffff08;
 }
 #starts {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex-shrink: 0;
+  grid-auto-rows: 37px;
   gap: 7px;
   margin-top: 14px;
   min-height: 41px;
+}
+#import {
+  grid-column: 1/-1;
 }
 #starts button {
   flex: 1;
@@ -698,11 +704,25 @@ option {
     0 0 0 2px #1e1c1988,
     0 1px 10px #ffbf5399;
 }
-#name,
+#titlebar,
 #tools,
 #guide {
   left: var(--mid);
   translate: -50% 0;
+}
+#titlebar {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+}
+#share {
+  border-left: 1px solid var(--edge);
+  color: var(--gold);
+  padding: 5px 13px;
+  border-radius: 0 6px 6px 0;
+}
+#share svg.lucide {
+  width: 17px;
 }
 #name {
   font-size: 21px;
@@ -867,6 +887,49 @@ dialog {
 }
 dialog.compact {
   width: min(92%, 480px);
+}
+dialog:has(#ticket) {
+  width: min(92%, 640px);
+}
+#ticket {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  margin-top: 18px;
+}
+.sharing input,
+.sharing textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #526676;
+  background: #101c27;
+  font:
+    500 14px/1.45 'IBM Plex Mono',
+    monospace;
+  color: var(--light);
+  padding: 10px 12px;
+  border-radius: 7px;
+  user-select: text;
+  margin-top: 7px;
+}
+.sharing textarea {
+  resize: vertical;
+  height: 120px;
+  overflow-wrap: anywhere;
+}
+.sharing label {
+  color: var(--gold);
+}
+.sharing .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sharing .actions button {
+  flex: auto;
+  padding: 10px;
+}
+.sharing [role='status'] {
+  overflow-wrap: anywhere;
 }
 dialog::backdrop {
   background: #09182680;
@@ -1559,6 +1622,15 @@ td svg.lucide {
   }
   #starts {
     gap: 4px;
+    display: flex;
+  }
+  #import span,
+  #parts h2,
+  #parts .heading > svg.lucide {
+    display: none;
+  }
+  #starts #import svg.lucide {
+    display: block;
   }
   #starts button {
     font-size: 12px;
@@ -1631,6 +1703,19 @@ td svg.lucide {
   }
 }
 @media (max-width: 374px) {
+  #share span {
+    display: none;
+  }
+  .filter select {
+    width: 85px;
+    padding-left: 6px;
+  }
+  .filter svg:first-child {
+    display: none;
+  }
+  #starts button {
+    padding: 0 3px;
+  }
   .brand,
   #tools .sep {
     display: none;

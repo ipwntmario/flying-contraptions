@@ -1,4 +1,6 @@
 import { chromium } from 'playwright-core'
+import { shareURL } from './build-code.js'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
@@ -22,16 +24,17 @@ try {
   }
   const assertStart = async () => {
     await page.waitForSelector('.part')
-    assert.equal(await text('#terrain'), 'Meadow')
+    assert.equal(await text('#terrain'), 'Paris')
     assert.equal(await page.getAttribute('#film', 'aria-pressed'), 'true')
-    assert.equal(await text('#name'), 'Prototype 1')
+    assert.equal(await text('#name'), 'Daredevil 1')
     assert.equal(await text('#stats b:first-of-type').then((t) => t.trim()), '1')
-    assert.match(await text('#stats'), /84 kg/)
+    assert.match(await text('#stats'), /72 kg/)
     assert.equal(await text('#best'), '0.0 m')
     assert.ok(await page.isDisabled('#undo'))
   }
   await assertStart()
   await snap('standalone')
+  await click('#terrain')
   await click('#film')
   await click('#terrain')
   await click('#mass')
@@ -50,7 +53,7 @@ try {
   await page.reload()
   await page.waitForSelector('.part')
   assert.equal(await text('#name'), 'Cloud Chaser')
-  assert.match(await text('#stats'), /120 kg/)
+  assert.match(await text('#stats'), /108 kg/)
   assert.equal(await text('#terrain'), 'Ocean')
   assert.equal(await page.getAttribute('#film', 'aria-pressed'), 'false')
   await click('#hangar')
@@ -187,11 +190,12 @@ try {
   assert.equal(await page.locator('tbody tr').count(), 0)
   await click('#close')
   await click('#name')
-  await page.fill('form input', 'Just the fuselage')
+  await page.fill('form input', 'Just the pilot')
   await click('form button')
   await page.reload()
   await page.waitForSelector('.part')
-  assert.equal(await text('#name'), 'Just the fuselage')
+  assert.equal(await text('#name'), 'Just the pilot')
+  await click('#terrain')
   await click('#hangar')
   await click('button:text-is("Premade")')
   await page.locator('.card .secondary').first().click()
@@ -379,9 +383,47 @@ try {
   assert.ok(await page.isDisabled('#engines button:first-child'))
   await snap('pilot-engines')
   await click('#back')
+  await click('#share')
+  await page.waitForSelector('#ticket')
+  await snap('share')
+  const code = await page.inputValue('.sharing input')
+  await page.addScriptTag({ path: createRequire(import.meta.url).resolve('jsqr') })
+  const scanned = await page.locator('#ticket').evaluate((canvas) => {
+    const { width, height } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+    return window.jsQR(data, width, height)?.data
+  })
+  assert.equal(scanned, shareURL + code)
+  const original = JSON.parse(await readSave()).builds[0]
+  const [picture] = await Promise.all([page.waitForEvent('download'), click('#download')])
+  assert.match(picture.suggestedFilename(), /\.png$/)
+  await picture.saveAs('.qa/ticket.png')
+  await click('#close')
+  await click('#import')
+  await page.fill('textarea', code.slice(0, -5))
+  assert.ok(await page.isDisabled('.sharing button'))
+  await page.fill('textarea', code)
+  await click('.sharing button')
+  await page.reload()
+  await page.waitForSelector('#terrain')
+  const shared = JSON.parse(await readSave())
+  assert.ok(shared.builds[0].imported)
+  assert.notEqual(shared.current, original.id)
+  assert.equal(shared.builds[0].name, original.name)
+  assert.deepEqual(shared.builds[0].parts, original.parts)
+  await click('#hangar')
+  await click('button:text-is("Imported")')
+  assert.equal(await page.locator('.card').count(), 1)
+  await click('#c0s')
+  await page.waitForSelector('#ticket')
+  await click('#close')
+  await page.evaluate((url) => (location.hash = new URL(url).hash), scanned)
+  await page.waitForSelector('.sharing button:enabled')
+  await click('#close')
+  assert.deepEqual(JSON.parse(await readSave()), shared)
   assert.deepEqual(errors, [])
   console.log(
-    'Offline workshop, storage, archive, flights, records, defaults, reset, fuel, rockets, Paris, balloons, parachutes, solo pilot and engines passed.',
+    'Offline workshop, storage, archive, flights, records, defaults, reset, fuel, rockets, Paris, balloons, parachutes, solo pilot, engines, QR and build sharing passed.',
   )
 } finally {
   await browser.close()

@@ -18,15 +18,12 @@ const inline = read('index.html')
       '</style>',
   )
 if (inline.includes('src="/assets/') || inline.includes('url(/assets/')) throw Error('Unbundled assets')
-const notices = [
-  'three',
-  'lucide',
-  '@fontsource/barlow',
-  '@fontsource/barlow-condensed',
-  '@fontsource/ibm-plex-mono',
-]
-  .map((name) => name + '\n' + readFileSync('node_modules/' + name + '/LICENSE', 'utf8'))
-  .join('\n')
+// qrcode-generator and three share the MIT license.
+const notices =
+  'qrcode-generator · Copyright (c) 2009 Kazuhiko Arase · MIT\n' +
+  ['three', 'lucide', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/ibm-plex-mono']
+    .map((name) => name + '\n' + readFileSync('node_modules/' + name + '/LICENSE', 'utf8'))
+    .join('\n')
 writeFileSync(
   'dist/Flying-Contraptions.html',
   inline + '\n<!--\n' + notices.replaceAll('--', '–') + '\n-->',

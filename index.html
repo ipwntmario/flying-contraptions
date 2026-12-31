@@ -71,10 +71,23 @@
           <button id="solo" class="secondary" title="Start with just the pilot">
             <i data-lucide="person-standing"></i>Solo pilot
           </button>
+          <button
+            id="import"
+            class="secondary"
+            title="Import contraption"
+            aria-label="Import contraption"
+          >
+            <i data-lucide="clipboard-paste"></i><span>Import code</span>
+          </button>
         </div>
       </aside>
       <button id="expand" class="panel" hidden><i data-lucide="boxes"></i>Parts</button>
-      <button id="name" class="panel"><span></span><i data-lucide="pencil"></i></button>
+      <div id="titlebar" class="panel">
+        <button id="name" title="Rename contraption"><span></span><i data-lucide="pencil"></i></button>
+        <button id="share" title="Share contraption" aria-label="Share contraption">
+          <i data-lucide="share-2"></i><span>Share</span>
+        </button>
+      </div>
       <div class="panel" id="options">
         <button id="terrain"></button>
         <button id="film" aria-label="Toggle silent film"></button>

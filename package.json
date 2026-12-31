@@ -14,9 +14,11 @@
     "@fontsource/barlow-condensed": "^6.0.2",
     "@fontsource/ibm-plex-mono": "^6.0.2",
     "lucide": "^1.98.0",
+    "qrcode-generator": "2.0.4",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "jsqr": "1.4.0",
     "playwright-core": "^1.58.0",
     "prettier": "^3.10.3",
     "vite": "^8.4.6"
