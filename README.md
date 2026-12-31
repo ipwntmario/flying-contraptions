@@ -8,7 +8,9 @@ Your first session opens with a single fuselage. It becomes a saved design when 
 
 ## On location
 
-Use the two buttons above Launch to set the location and camera. Meadow and Film are the defaults. Click Meadow to switch to Ocean or turn off Film to use the chase camera. Both courses have the same launch height and flat landing surface for comparable trials. The game remembers both settings.
+Use the two buttons above Launch to set the location and camera. Meadow and Film are the defaults. Click the location to cycle through Meadow, Ocean and Paris. Turn off Film to use the chase camera. The game remembers both settings.
+
+In Paris the workshop and memorial hill overlook the city. Launch transfers your machine to a ramp at the top of the Eiffel Tower, 300 m above a cobbled boulevard. Film opens with a wide shot of the tower. Families wave as the aircraft comes down. After touchdown they cheer or quietly shuffle off, with a few remarks in French. Try The Kestrel and Heavy Lifter to see both outcomes. Paris has its own landing markers. The personal best covers all three locations.
 
 Film presents a sepia newsreel with an original ragtime piano score. A fuselage supplies the pilot, whose mass is included in the fuselage specification. Each crewed attempt gets a randomly named volunteer and opens in film mode with a short portrait before the clock starts. Without a fuselage, the machine flies uncrewed. The newsreel pans from a series of stationary cameras, cutting to another position after roughly 65 m. Sound mutes both the piano and the regular flight effects. Pause stops the film and music together.
 
@@ -51,7 +53,7 @@ To start over, open **Help (?) → Saved game data → Reset game** in the works
 
 ## Flight model
 
-Each launch starts at 120 m with 4 m/s forward speed in still air. Distance is horizontal displacement of the center of mass at first contact with the surface. The airframe is a rigid assembly. Even gaps are treated as rigid links, so you can freely try unconventional layouts. The model has six degrees of freedom and advances at 120 fixed steps per simulated second using a midpoint integrator and quaternion attitude updates. The chase camera and aircraft use the same interpolated position between simulation steps. Each part contributes mass, a rotated cuboid inertia tensor and a parallel-axis offset.
+Each launch starts at 120 m in Meadow and Ocean or 300 m in Paris with 4 m/s forward speed in still air. Distance is horizontal displacement of the center of mass at first contact with the flat surface. The buildings and spectators are scenery. The airframe is a rigid assembly. Even gaps are treated as rigid links, so you can freely try unconventional layouts. The model has six degrees of freedom and advances at 120 fixed steps per simulated second using a midpoint integrator and quaternion attitude updates. The chase camera and aircraft use the same interpolated position between simulation steps. Each part contributes mass, a rotated cuboid inertia tensor and a parallel-axis offset.
 
 Standard wing and tail forces use seven spanwise samples apiece. Local velocity includes rotation. The model estimates finite-wing lift slope, camber bias, induced drag, stall, pitching moment and downwash between overlapping wings. Long parts have distributed drag. The engine requires a propeller centered around 0.56 m ahead of it along its shaft. Power tapers off in the last second of the combined fuel supply. The propeller coasts and windmills with airflow along its shaft during the glide. This animation adds no thrust.
 
@@ -59,7 +61,7 @@ Use Forces in flight to see thrust, weight and the aerodynamic load decomposed i
 
 These are game estimates with approximate coefficients. The model omits turbulence, detailed wakes, individual propeller blade dynamics, material failure and post-impact motion. Oriented part bounds approximate first surface contact. The islands, trees and mountains are scenic. Landing severity combines vertical speed at the first contact point, sideways slip and angular speed. A badly tilted or excessively fast impact can also count as a crash. These thresholds are a gameplay choice.
 
-| Standard build | Flight time | Distance |
+| Standard build (Meadow or Ocean) | Flight time | Distance |
 |---|---:|---:|
 | The Kestrel, powered biplane | 51.4 s | 968.4 m |
 | Sea Swallow, unpowered glider | 32.7 s | 477.2 m |

@@ -12,6 +12,7 @@
     <div id="reel" hidden>
       <canvas id="grain"></canvas>
       <div id="credit"></div>
+      <div id="postcard" lang="fr" hidden>Paris <small>La tour Eiffel · 300 m</small></div>
     </div>
     <audio id="piano" loop preload="none"></audio>
     <header>
@@ -67,7 +68,7 @@
       <button id="expand" class="panel" hidden><i data-lucide="boxes"></i>Parts</button>
       <button id="name" class="panel"><span></span><i data-lucide="pencil"></i></button>
       <div class="panel" id="options">
-        <button id="terrain" aria-label="Switch between ocean and meadow"></button>
+        <button id="terrain"></button>
         <button id="film" aria-label="Toggle silent film"></button>
       </div>
       <div class="panel" id="stats"></div>
@@ -106,6 +107,7 @@
         <button id="forces" title="Show forces"><i data-lucide="axis-3d"></i>Forces</button>
       </div>
       <div id="result" class="panel" hidden></div>
+      <div id="spectators" lang="fr"></div>
     </section>
     <div id="toast" role="status" hidden></div>
     <dialog><div id="modal"></div></dialog>

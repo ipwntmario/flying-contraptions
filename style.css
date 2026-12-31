@@ -44,6 +44,129 @@
   width: 17px;
   height: 17px;
 }
+#postcard {
+  position: absolute;
+  top: 43%;
+  left: 19%;
+  translate: -50% -50%;
+  font:
+    italic bold clamp(42px, 6vw, 95px) Georgia,
+    serif;
+  color: #fff2cd;
+  text-shadow:
+    1px 2px 6px #392611,
+    0 0 18px #271809;
+  text-align: center;
+}
+#postcard small {
+  display: block;
+  padding-top: 8px;
+  border-top: 2px solid;
+  font:
+    600 clamp(14px, 1.65vw, 27px) Georgia,
+    serif;
+}
+#flight #spectators {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#spectators span {
+  text-wrap: balance;
+  position: absolute;
+  translate: -50% -100%;
+  width: max-content;
+  max-width: min(215px, 50vw);
+  padding: 11px 15px;
+  background: #fff4d9;
+  color: #342116;
+  font:
+    italic bold 17px/1.2 Georgia,
+    serif;
+  border: 2px solid #432d1d;
+  border-radius: 20px;
+  text-align: center;
+  box-shadow: 0 4px 8px #20161047;
+}
+#spectators span:after {
+  content: '';
+  position: absolute;
+  left: calc(50% + var(--tip) - 7px);
+  bottom: -9px;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  border: solid #432d1d;
+  border-width: 0 2px 2px 0;
+  transform: skew(-15deg) rotate(45deg);
+}
+.paris #result {
+  bottom: var(--pad);
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  column-gap: 30px;
+  padding: 15px 24px;
+  white-space: nowrap;
+}
+.paris #result h1 {
+  grid-area: 2 / 1 / 4;
+  font-size: 34px;
+  margin: 0;
+}
+.paris #result .actions {
+  grid-area: 1 / 3 / 4;
+  margin: 0;
+}
+.paris #result .outcome {
+  margin: 4px 0;
+}
+@media (max-width: 900px) {
+  #postcard {
+    top: 78%;
+    left: 50%;
+  }
+  #spectators span {
+    font-size: 15px;
+    max-width: min(190px, 50vw);
+  }
+  .paris #result {
+    grid-template-columns: auto auto;
+    column-gap: 12px;
+    padding: 12px;
+    font-size: 13px;
+    white-space: normal;
+    width: min(420px, 95vw);
+  }
+  .paris #result h1 {
+    font-size: 26px;
+  }
+  .paris #result .actions {
+    grid-area: 4 / 1 / 5 / 3;
+    margin-top: 8px;
+  }
+}
+@media (max-height: 520px) {
+  .paris #result {
+    grid-template-columns: auto auto auto;
+    width: max-content;
+    max-width: 98vw;
+    font-size: 12px;
+    padding: 8px 14px;
+    column-gap: 12px;
+  }
+  .paris #result .actions {
+    grid-area: 1 / 3 / 4;
+    margin: 0;
+  }
+  .paris #result h1 {
+    font-size: 23px;
+  }
+  #spectators span {
+    font-size: 13px;
+    padding: 5px 10px;
+  }
+}
 #options #film[aria-pressed='true'] {
   color: #302211;
   background: var(--gold);

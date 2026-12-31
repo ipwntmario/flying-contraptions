@@ -47,6 +47,8 @@ export class FlightView {
     this.film = film
     this.head = head
     this.intro = film && head ? 3.6 : 0
+    this.paris = flight.course === 'Paris'
+    if (this.paris && film) this.intro += 2.6
     this.acc = 0
     this.prev = flight.pos.clone()
     this.rot = flight.q.clone()
@@ -58,6 +60,9 @@ export class FlightView {
     for (const [index, axis] of flight.drivenProps) {
       this.propellers.set(index, { axis, rate: 86, previous: 0, angle: 0, display: 0 })
     }
+  }
+  get establishing() {
+    return this.paris && this.intro > (this.head ? 3.6 : 0)
   }
   advancePropellers() {
     if (!this.propellers.size) return
@@ -96,6 +101,22 @@ export class FlightView {
   }
   frame(camera, target, view) {
     const ratio = Math.max(1, 1.35 / camera.aspect)
+    if (this.establishing) {
+      camera.position.set(625, 194, 303)
+      camera.lookAt(-28, 164, 0)
+      return
+    }
+    if (this.paris && this.f.done) {
+      // Face the landing and the family on the far pavement in one shot.
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+      const portrait = 1 - T.MathUtils.smoothstep(camera.aspect, 0.55, 1.4)
+      const tall = T.MathUtils.clamp(target.y - 1.8, 0, 2)
+      const distance = Math.max(11.6 + 3 * tall, 11.7 / camera.aspect)
+      camera.position.set(target.x + distance, 2.15 + 8 * portrait + tall, target.z + 10 * portrait)
+      camera.lookAt(target.x, 1.55 + tall, target.z - 4.1 + 0.78 * portrait)
+      return
+    }
     if (this.head) {
       const t = 3.6 - this.intro
       this.head.rotation.set(
@@ -126,10 +147,15 @@ export class FlightView {
         .set(...offset)
         .multiplyScalar(ratio)
         .add(target)
+      if (this.paris) {
+        const clearance = 8 + Math.max(0, target.y - 32)
+        camera.position.z =
+          target.z + T.MathUtils.clamp(camera.position.z - target.z, -clearance, clearance)
+      }
       if (this.f.done) camera.position.y = Math.max(camera.position.y, target.y + 6)
     } else if (
       !this.origin ||
-      this.origin.distanceTo(target) > 65 ||
+      this.origin.distanceTo(target) > (this.paris && target.y < 85 ? 30 : 65) ||
       camera.position.distanceTo(target) > 80
     ) {
       // The tripod can pan and tilt. Cuts alone change its position and focal length.
@@ -149,8 +175,14 @@ export class FlightView {
         .addScaledVector(course, lead)
         .addScaledVector(new T.Vector3(-course.z, 0, course.x), side)
       camera.position.y = Math.max(3, target.y + elevation)
+      if (this.paris && target.y < 85) {
+        camera.position.x = target.x + 20
+        camera.position.z = target.z + Math.sign(side) * 8
+        camera.position.y = target.y + 6
+      }
       camera.position.x = Math.max(9, camera.position.x)
       camera.zoom = lens / 17 / Math.min(ratio, 2.8)
+      if (this.paris && target.y < 85) camera.zoom = 0.94 / Math.min(ratio, 2.8)
       camera.updateProjectionMatrix()
     }
     camera.lookAt(target)

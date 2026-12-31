@@ -1,6 +1,7 @@
 import { Vector3 as V, Matrix3, Quaternion, Euler } from 'three'
 export const RAD = Math.PI / 180,
   H = 120,
+  PARIS_HEIGHT = 300,
   DT = 1 / 120
 export const ENGINE_SECONDS = 18,
   ROCKET_SECONDS = 3
@@ -283,9 +284,10 @@ function rotate(q, w, dt) {
 }
 // Body frame +X forward, +Y up, +Z starboard. Body rates are radians/second.
 export class Flight {
-  constructor(parts) {
+  constructor(parts, course = 'Meadow') {
     Object.assign(this, properties(parts))
-    this.pos = new V(0, H, 0)
+    this.course = course
+    this.pos = new V(0, course === 'Paris' ? PARIS_HEIGHT : H, 0)
     this.vel = new V(4, 0, 0)
     this.q = new Quaternion()
     this.w = new V()

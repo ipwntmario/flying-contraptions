@@ -54,6 +54,7 @@ import {
   rotation,
 } from './physics.js'
 import { world } from './world.js'
+import { parisScene } from './paris.js'
 import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
 import { partNotes, screwAngle } from './physics.js'
 import { markRockets, positionLabels, setupControls, updateControls } from './flight-controls.js'
@@ -141,12 +142,18 @@ function toast(msg) {
 const key = 'flying-contraptions-v1'
 const newId = () =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
-const db = { builds: [], log: [], current: null, sound: true, dry: true, film: true, count: 0 }
+const db = { builds: [], log: [], current: null, sound: true, film: true, count: 0 }
+const courses = ['Meadow', 'Ocean', 'Paris']
+// Older saves and log entries store a two-way terrain flag.
+const courseOf = (entry) =>
+  courses.includes(entry.course) ? entry.course : entry.dry === false ? 'Ocean' : 'Meadow'
 try {
   Object.assign(db, JSON.parse(localStorage.getItem(key)))
 } catch {
   toast('Local saves are unavailable')
 }
+db.course = courseOf(db)
+delete db.dry
 function save() {
   try {
     localStorage.setItem(key, JSON.stringify(db))
@@ -176,6 +183,7 @@ const canvas = $('#view'),
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 const env = world(scene)
+let paris
 const gizmo = new TransformControls(camera, canvas),
   orbit = new OrbitControls(camera, canvas)
 scene.add(gizmo.getHelper())
@@ -867,7 +875,7 @@ function log() {
                     ' · ' +
                     escape(f.landing) +
                     ' · ' +
-                    (f.dry ? 'Meadow' : 'Ocean') +
+                    courseOf(f) +
                     '</span>'
                   : '') +
                 '</td><td>' +
@@ -919,7 +927,7 @@ $('#help').onclick = () => {
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. All parts act as one rigid body, even across gaps. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
-<p><b>4 · Launch.</b> Meadow and Film are on by default. Click Meadow to fly above the ocean or switch off Film for the chase camera. Every design gets a 4 m/s push from the 120 m cliff. Straight-line horizontal distance to first contact counts.</p>
+<p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the 300 m Eiffel Tower. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
 <p><b>5 · Meet the volunteers.</b> Fit a fuselage to bring a pilot. An uncontrolled landing leaves a memorial on the hill. See the Flight Log for names and outcomes. Open Oddities in the parts list for the more adventurous inventions.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
     true,
@@ -940,10 +948,24 @@ const piano = $('#piano')
 piano.src = pianoURL
 piano.volume = 0.48
 const grain = filmGrain($('#grain'))
+function locationScene() {
+  const inParis = db.course === 'Paris'
+  env.terrain(db.course, !!flight)
+  if (inParis) paris ??= parisScene(scene, $('#spectators'))
+  paris?.setStage(inParis, !!flight)
+  document.body.classList.toggle('paris', inParis)
+}
+function nextCourse() {
+  return courses[(courses.indexOf(db.course) + 1) % courses.length]
+}
 function options() {
-  env.terrain(!!db.dry)
-  $('#terrain').innerHTML = db.dry ? icon('wheat') + 'Meadow' : icon('waves') + 'Ocean'
-  $('#terrain').title = db.dry ? 'Switch to ocean' : 'Switch to dry ground'
+  locationScene()
+  const towerIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 1v3m-1 0h2c0 9 3 14 8 18h-5a4 4 0 0 0-8 0H3c5-4 8-9 8-18ZM5 16h14M8 11h8"/></svg>'
+  $('#terrain').innerHTML =
+    (db.course === 'Paris' ? towerIcon : icon(db.course === 'Meadow' ? 'wheat' : 'waves')) + db.course
+  $('#terrain').title = 'Switch to ' + nextCourse()
+  $('#terrain').setAttribute('aria-label', db.course + ' · Switch to ' + nextCourse())
   $('#film').innerHTML = icon('film') + 'Film'
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
   $('#film').setAttribute('aria-pressed', !!db.film)
@@ -951,9 +973,10 @@ function options() {
 }
 $('#terrain').onclick = () => {
   if (!flight) {
-    db.dry = !db.dry
+    db.course = nextCourse()
     save()
     options()
+    if (db.course === 'Paris') toast('Paris · Eiffel Tower · 300 m')
   }
 }
 $('#film').onclick = () => {
@@ -1044,11 +1067,11 @@ function launch() {
   const pilot = aircraft.getObjectByName('pilot-head')
   $('#crew').hidden = true
   if (pilot) pilot.parent.visible = true
-  flight = new Flight(snapshot.parts)
+  flight = new Flight(snapshot.parts, db.course)
+  locationScene()
   flight.design = snapshot
   flight.pilot = pilot ? volunteer(db.log[0]?.pilot) : null
   flight.film = !!db.film
-  flight.dry = !!db.dry
   director = new FlightView(flight, flight.film, pilot)
   setupControls(flight, fireRocket)
   $('#hangar').disabled = true
@@ -1090,6 +1113,7 @@ function launch() {
 }
 function workshop() {
   flight = null
+  locationScene()
   director = null
   sounds()
   camera.zoom = 1
@@ -1128,7 +1152,7 @@ function follow() {
   }
   director.frame(camera, craft.position, view)
   // Keep improvised attachments from blocking the volunteer's portrait.
-  if (intro) {
+  if (intro && !director.establishing) {
     const head = director.head
     const subject = head.parent.parent
     const eye = head.getWorldPosition(new V())
@@ -1145,8 +1169,9 @@ function follow() {
   } else if (f.film) {
     for (const m of aircraft.children) m.visible = true
   }
-  $('#credit').hidden = !intro
-  $('#gauges').hidden = !!intro
+  $('#postcard').hidden = !director.establishing
+  $('#credit').hidden = !intro || director.establishing
+  $('#gauges').hidden = !!intro || (f.done && f.course === 'Paris')
   $('#crew').hidden = !!intro || f.done
   updateControls(f, intro, paused)
   $('#forces').disabled = !!intro
@@ -1170,7 +1195,7 @@ function land() {
     pilot: f.pilot,
     crash: f.landing.crash,
     landing: f.landing.label,
-    dry: f.dry,
+    course: f.course,
     sink: f.landing.sink,
     time: f.time,
     x: f.pos.x,
@@ -1295,7 +1320,8 @@ function animate(now) {
   }
   if (flight?.film && !paused) grain(now)
   sounds()
-  env.update(camera, now / 1000, craft.position)
+  env.update(camera, now / 1000, craft.position, director?.establishing)
+  if (flight?.course === 'Paris') paris.update(camera, craft.position, flight, director.time, dt)
   renderer.render(scene, camera)
   positionLabels(camera, !!director?.intro || !!flight?.done)
 }

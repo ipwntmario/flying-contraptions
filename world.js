@@ -179,7 +179,11 @@ export function world(scene) {
   }
   cliff(cliffs, -321, -193, 70, 58, 82)
   cliff(cliffs, -49, -221, 37, 53, 55)
-  cliff(cliffs, -51, 0, 47, H - 9, 240, true)
+  const bluff = new Kit()
+  cliff(bluff, -51, 0, 47, H - 9, 240, true)
+  const base = bluff.mesh(landMat)
+  base.castShadow = false
+  scene.add(base)
   const islands = cliffs.mesh(landMat)
   islands.castShadow = false
   scene.add(islands)
@@ -399,9 +403,17 @@ export function world(scene) {
     sign.rotation.y = 0.85
     memorial.add(sign)
   }
-  const marks = new T.Group()
-  scene.add(marks)
+  const targets = [new T.Group(), new T.Group()]
+  scene.add(...targets)
   function markers(log) {
+    targets.forEach((marks, i) =>
+      drawMarkers(
+        marks,
+        log.filter((f) => (f.course === 'Paris') === !!i),
+      ),
+    )
+  }
+  function drawMarkers(marks, log) {
     marks.children.forEach((m) => m.geometry.dispose())
     marks.clear()
     if (!log.length) return
@@ -424,12 +436,23 @@ export function world(scene) {
   return {
     markers,
     remember,
-    terrain(dry) {
+    terrain(course, flying) {
+      const paris = course === 'Paris'
+      const dry = course !== 'Ocean'
+      const tower = paris && flying
+      scene.fog.density = paris ? 0.00155 : 0.00119
+      range.visible = !paris
+      vapor.position.y = paris ? 138 : -1
+      islands.visible = !paris
+      wind.visible = launch.visible = memorial.visible = base.visible = water.visible = !tower
+      targets[0].visible = !paris
+      targets[1].visible = tower
       water.material.uniforms.dry.value = dry
       surf.visible = !dry
-      farmland.visible = dry
+      farmland.visible = dry && !tower
     },
-    update(camera, time, target) {
+    update(camera, time, target, establishing) {
+      if (!range.visible) scene.fog.density = establishing ? 0.00088 : 0.00155
       back.position.copy(camera.position)
       back.position.y -= 182
       sky.position.copy(camera.position)

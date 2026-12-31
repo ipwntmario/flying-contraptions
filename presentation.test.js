@@ -4,6 +4,37 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { Flight, part, presets, properties, judgeLanding, mounts, DT } from './physics.js'
 import { FlightView } from './presentation.js'
 
+test('Paris starts at the tower and preserves the same landing in either camera mode', () => {
+  for (const [index, crash] of [false, false, true, true].entries()) {
+    const parts = presets[index].parts
+    const f = new Flight(parts, 'Paris')
+    assert.equal(f.pos.y, 300)
+    assert.equal(new Flight(parts, 'Ocean').pos.y, 120)
+    const view = new FlightView(f, true, null)
+    assert.ok(view.establishing)
+    view.advance(1, 8)
+    assert.equal(f.time, 0)
+    view.advance(2, 8)
+    assert.equal(view.intro, 0)
+    view.advance(25, 8)
+    assert.ok(f.done)
+    assert.equal(f.landing.crash, crash)
+    const chase = new FlightView(new Flight(parts, 'Paris'), false, null)
+    chase.advance(25, 8)
+    assert.equal(chase.f.distance, f.distance)
+    assert.deepEqual(chase.f.landing, f.landing)
+    for (const aspect of [16 / 9, 390 / 844]) {
+      const camera = new PerspectiveCamera(34, aspect, 0.12, 3400)
+      view.frame(camera, view.pos, 0)
+      camera.updateMatrixWorld()
+      const plane = view.pos.clone().project(camera)
+      const family = new Vector3(view.pos.x - 3, 1.6, view.pos.z - 9.4).project(camera)
+      assert.ok(plane.x > -1 && plane.x < 0)
+      assert.ok(family.x > 0 && family.x < 1)
+    }
+  }
+})
+
 test('Kestrel coasts into windmilling after fuel cutoff, in both camera modes', () => {
   for (const film of [false, true]) {
     const parts = presets[0].parts
