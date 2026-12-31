@@ -5,6 +5,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import {
   createIcons,
   Hammer,
+  Flame,
   Warehouse,
   BookOpen,
   Trophy,
@@ -41,7 +42,7 @@ import {
   Plane,
   RotateCcw,
 } from 'lucide'
-import { assemble, model, V } from './models.js'
+import { assemble, model, V, chuteModel } from './models.js'
 import {
   presets,
   Flight,
@@ -56,7 +57,7 @@ import {
 import { world } from './world.js'
 import { parisScene } from './paris.js'
 import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
-import { partNotes, screwAngle } from './physics.js'
+import { partNotes, screwAngle, fanAngle, beatAngle } from './physics.js'
 import { markRockets, positionLabels, setupControls, updateControls } from './flight-controls.js'
 import { FlightView, volunteer, filmGrain } from './presentation.js'
 import pianoURL from './ragtime.mp3?inline'
@@ -73,6 +74,7 @@ const icons = () =>
       Rocket,
       Crosshair,
       Hammer,
+      Flame,
       Warehouse,
       BookOpen,
       Trophy,
@@ -212,7 +214,13 @@ marker(0.044, 0x102031, 6)
 balance.visible = false
 craft.add(balance)
 const vectors = new T.Group(),
-  forceColors = { Lift: '#46ffe2', Drag: '#ff936a', Thrust: '#ffdd54', Weight: '#f9faff' }
+  forceColors = {
+    Lift: '#46ffe2',
+    Drag: '#ff936a',
+    Thrust: '#ffdd54',
+    Weight: '#f9faff',
+    Buoyancy: '#ffae53',
+  }
 for (const color of Object.values(forceColors)) {
   const arrow = new T.ArrowHelper(new V(0, 1, 0), new V(), 1, color)
   for (const m of arrow.children) {
@@ -236,6 +244,7 @@ function displayForces() {
   $('#loads').hidden = !visible
   if (!visible) return
   vectors.position.copy(craft.position)
+  vectors.children.forEach((arrow) => (arrow.visible = false))
   $('#loads').innerHTML = Object.entries(flight.loads)
     .map(([name, value], i) => {
       const mag = value.length(),
@@ -290,8 +299,15 @@ function center() {
     mobile = w <= 660
   const avail = w - (mobile || $('#parts').hidden ? 0 : $('#parts').getBoundingClientRect().right)
   const withSign = db.log.some((f) => f.crash && f.pilot)
-  const d = Math.max(14.38, ((withSign ? 19.9 : 16.6) * h) / avail)
+  let d = Math.max(14.38, ((withSign ? 19.9 : 16.6) * h) / avail)
   orbit.target.set(withSign && avail / h < 1.4 ? -0.96 : -0.38, H + 1.72, 0)
+  if (build.parts.some((p) => p.id === 'balloon' || p.id === 'soarer')) {
+    aircraft.updateWorldMatrix(true, false)
+    const bounds = new T.Box3().setFromObject(aircraft, true)
+    const extent = bounds.getSize(new V())
+    bounds.getCenter(orbit.target)
+    d = Math.max(d, extent.y * 2.9, (extent.z * 2.25 * h) / avail)
+  }
   camera.position.set(0.587, 0.227, 0.81).normalize().multiplyScalar(d).add(orbit.target)
   orbit.update()
 }
@@ -343,7 +359,11 @@ function preview(obj, a, spinning = false) {
 function partsGrid() {
   const category = $('#category').value
   all('.part').forEach(
-    (el) => (el.hidden = category !== 'All parts' && catalog[el.dataset.id][4] !== category),
+    (el) =>
+      (el.hidden =
+        category !== 'All parts' &&
+        catalog[el.dataset.id][4] !== category &&
+        !(category === 'Balloon' && el.dataset.id === 'tank')),
   )
 }
 for (const [id, [label, mass]] of Object.entries(catalog)) {
@@ -361,6 +381,9 @@ for (const [id, [label, mass]] of Object.entries(catalog)) {
       prop: 0.89,
       cage: 1.25,
       bat: 1.16,
+      soarer: 1.12,
+      flapper: 1.12,
+      fan: 1.05,
     }[id] ?? 0.58,
   ).toDataURL()
   const el = document.createElement('button')
@@ -451,7 +474,21 @@ function addPart(id, pos) {
   edit(() => {
     const p = copy(mounts[id])
     if (pos) p.p = pos
-    else if (!build.parts.length) p.p = [0, 0, 0]
+    else if (id === 'balloon' || id === 'burner') {
+      const counterpart = build.parts.find((t) => t.id === (id === 'balloon' ? 'burner' : 'balloon'))
+      if (counterpart) {
+        p.r = counterpart.r.slice()
+        p.p = new V(0, id === 'balloon' ? 8.05 : -8.05, 0)
+          .applyQuaternion(rotation(p))
+          .add(new V(...counterpart.p))
+          .toArray()
+      }
+    } else if (!build.parts.length) p.p = [0, 0, 0]
+    else if (id === 'gondola' && build.parts.some((t) => t.id === 'fuselage')) p.p = [0, -1.04, 0]
+    else if (id === 'tank' && build.parts.some((t) => t.id === 'gondola')) {
+      p.p = [-0.96, 0, 0]
+      p.r[2] = 90
+    } else if (id === 'fan' && build.parts.some((t) => t.id === 'gondola')) p.p[0] = 1.1
     else if (id === 'remote') {
       // Alternate sides under the wing so a pair balances at its default mounts.
       const count = rocketChannels(build.parts).size
@@ -518,7 +555,7 @@ function tool(m) {
     toast('Select a part on your machine to ' + (m === 'rotate' ? 'rotate' : 'move') + ' it')
 }
 function stats() {
-  const { mass, area, com, power, fuelCapacity } = properties(build.parts)
+  const { mass, area, com, power, fuelCapacity, burners, envelopes } = properties(build.parts)
   $('#mass').classList.toggle('active', showBalance)
   $('#balance').hidden = !showBalance || !mass
   $('#balance').innerHTML =
@@ -537,7 +574,8 @@ function stats() {
     ['layers', 'Parts', build.parts.length],
     ['weight', 'Mass', mass + ' kg'],
     ['plane', 'Wing area', area.toFixed(1) + ' m²'],
-    ...(power ? [['fuel', 'Fuel', Number(fuelCapacity.toFixed(1)) + ' s']] : []),
+    ...(fuelCapacity ? [['fuel', 'Fuel', Number(fuelCapacity.toFixed(1)) + ' s']] : []),
+    ...(envelopes.length ? [['flame', 'Heated', burners.size + ' / ' + envelopes.length]] : []),
   ]
     .map(([i, n, v]) => '<div>' + icon(i) + n + '<b>' + v + '</b></div>')
     .join('')
@@ -547,6 +585,7 @@ function stats() {
   $('#undo').disabled = !undo.length
   $('#redo').disabled = !redo.length
 }
+let largeParts = 0
 function rebuild() {
   gizmo.detach()
   craft.clear()
@@ -558,6 +597,9 @@ function rebuild() {
   craft.updateMatrixWorld(true)
   const bounds = new T.Box3().setFromObject(aircraft, true)
   craft.position.y = H + (build.parts.length ? -bounds.min.y : 1.5)
+  const large = build.parts.filter((p) => p.id === 'balloon' || p.id === 'soarer').length
+  if (largeParts !== large) center()
+  largeParts = large
   stats()
   select(selection)
 }
@@ -586,6 +628,12 @@ function select(i) {
     gizmo.setMode(mode)
     gizmo.attach(m)
     const [label, mass] = catalog[p.id]
+    const burnerStatus =
+      p.id === 'burner'
+        ? properties(build.parts).burners.has(i)
+          ? 'Connected. '
+          : 'No balloon above. '
+        : ''
     el.innerHTML =
       '<div class="heading"><h3>' +
       label +
@@ -599,6 +647,7 @@ function select(i) {
       '</span><div class="inputs"></div><p>Drag the ' +
       (mode === 'translate' ? 'arrows' : 'rings') +
       ' or enter values. ' +
+      burnerStatus +
       (partNotes[p.id] || 'All parts are rigidly joined.') +
       '</p>'
     $('#deselect').onclick = () => select(-1)
@@ -928,7 +977,8 @@ $('#help').onclick = () => {
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. All parts act as one rigid body, even across gaps. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
 <p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the 300 m Eiffel Tower. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
-<p><b>5 · Meet the volunteers.</b> Fit a fuselage to bring a pilot. An uncontrolled landing leaves a memorial on the hill. See the Flight Log for names and outcomes. Open Oddities in the parts list for the more adventurous inventions.</p>
+<p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
+<p><b>6 · Meet the volunteers.</b> A fuselage or gondola brings a pilot. An uncontrolled landing leaves a memorial on the hill. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
     true,
   )
@@ -1068,6 +1118,12 @@ function launch() {
   $('#crew').hidden = true
   if (pilot) pilot.parent.visible = true
   flight = new Flight(snapshot.parts, db.course)
+  for (const [i, pack] of flight.chutes) {
+    const holder = aircraft.children[i]
+    pack.silk = holder.children[0] ?? chuteModel()
+    pack.silk.visible = false
+    holder.add(pack.silk)
+  }
   locationScene()
   flight.design = snapshot
   flight.pilot = pilot ? volunteer(db.log[0]?.pilot) : null
@@ -1136,6 +1192,25 @@ function follow() {
   craft.quaternion.copy(director.q)
   for (let i = 0; i < f.design.parts.length; i++) {
     const p = f.design.parts[i]
+    const mesh = aircraft.children[i]
+    if (p.id === 'burner') {
+      mesh.children[0].visible = !intro && !f.done && f.burnerOn && f.burners.has(i)
+      mesh.children[0].scale.y = 0.93 + 0.09 * Math.sin(time * 23)
+    }
+    if (p.id === 'fan') mesh.children[0].rotation.x = fanAngle(time)
+    if (p.id === 'flapper') {
+      mesh.children[0].rotation.x = beatAngle(time)
+      mesh.children[1].rotation.x = -beatAngle(time)
+    }
+    if (p.id === 'chute') {
+      const { silk, flow } = f.chutes.get(i)
+      silk.visible = f.inflation() > 0
+      if (silk.visible) {
+        const trail = flow.clone().negate().applyQuaternion(mesh.quaternion.clone().invert()).normalize()
+        silk.quaternion.setFromUnitVectors(new V(0, 1, 0), trail)
+        silk.scale.setScalar(f.inflation())
+      }
+    }
     if (p.id === 'screw')
       aircraft.children[i].quaternion
         .copy(rotation(p))
@@ -1234,6 +1309,14 @@ function land() {
   icons()
 }
 $('#launch').onclick = launch
+function device(action) {
+  if (!flight || dialog.open || paused || director.intro || flight.done) return
+  if (action === 'burner') flight.toggleBurner()
+  else flight.deployChute()
+  updateControls(flight, false, paused)
+}
+$('#burner').onclick = () => device('burner')
+$('#deploy').onclick = () => device('chute')
 $('#back').onclick = workshop
 $('#pause').onclick = () => {
   paused = !paused
@@ -1261,6 +1344,8 @@ window.addEventListener('keydown', (e) => {
   if (dialog.open || e.target.matches('input,select') || gizmo.dragging) return
   const k = e.key.toLowerCase()
   if (flight) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (k === 'b' || k === 'p'))
+      device(k === 'b' ? 'burner' : 'chute')
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && /^[1-9]$/.test(k)) fireRocket(Number(k))
     if (k === ' ' && !flight.done) {
       e.preventDefault()

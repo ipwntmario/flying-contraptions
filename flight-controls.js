@@ -5,6 +5,10 @@ const fuel = document.querySelector('#fuel')
 const bar = document.querySelector('#fuel-bar')
 const reading = document.querySelector('#fuel-time')
 const panel = document.querySelector('#rockets')
+const heat = document.querySelector('#heat')
+const temperature = document.querySelector('#temperature')
+const burner = document.querySelector('#burner')
+const deploy = document.querySelector('#deploy')
 const triggers = document.querySelector('#triggers')
 const labels = document.querySelector('#rocket-labels')
 const point = new Vector3()
@@ -42,16 +46,23 @@ export function positionLabels(camera, hidden) {
 }
 
 export function setupControls(flight, fire) {
-  fuel.hidden = !flight.power
+  heat.hidden = !flight.envelopes.length
+  deploy.hidden = !flight.chutes.size
+  document.querySelector('#devices').hidden = heat.hidden && deploy.hidden
+  document.querySelector('#rocket-title').hidden = !remotes.length
+  fuel.hidden = !flight.consumers
+  fuel.title = flight.burners.size
+    ? 'Remaining seconds with all engines and burners running'
+    : 'Remaining engine time'
   bar.replaceChildren()
-  if (flight.power) {
+  if (flight.consumers) {
     bar.setAttribute('aria-valuemax', flight.fuelCapacity)
     for (let i = 0; i <= flight.tanks; i++) {
       const segment = document.createElement('span')
-      const duration = i === 0 ? ENGINE_SECONDS : ENGINE_SECONDS / flight.power
+      const duration = i === 0 ? ENGINE_SECONDS : ENGINE_SECONDS / flight.consumers
       segment.style.flexGrow = duration
       segment.title =
-        (i === 0 ? 'Engine supply' : 'Tank ' + i) + ' · ' + Number(duration.toFixed(1)) + ' s'
+        (i === 0 ? 'Built-in supply' : 'Tank ' + i) + ' · ' + Number(duration.toFixed(1)) + ' s'
       segment.append(document.createElement('i'))
       bar.append(segment)
     }
@@ -73,8 +84,25 @@ export function setupControls(flight, fire) {
 }
 
 export function updateControls(flight, intro, paused) {
-  panel.hidden = !remotes.length || !!intro || flight.done
-  if (flight.power) {
+  panel.hidden = (!remotes.length && heat.hidden && deploy.hidden) || !!intro || flight.done
+  if (!heat.hidden) {
+    temperature.textContent = Math.round(15 + flight.rise) + ' °C'
+    burner.disabled = paused || panel.hidden || !flight.fuelRemaining || !flight.burners.size
+    burner.setAttribute('aria-pressed', flight.burnerOn)
+    burner.lastElementChild.textContent = !flight.burners.size
+      ? 'Unheated'
+      : !flight.fuelRemaining
+        ? 'Empty'
+        : flight.burnerOn
+          ? 'Burner on'
+          : 'Burner off'
+  }
+  if (!deploy.hidden) {
+    deploy.disabled = paused || panel.hidden || flight.deployedAt !== null
+    deploy.lastElementChild.textContent =
+      flight.deployedAt === null ? 'Parachute' : flight.inflation() < 1 ? 'Opening…' : 'Open'
+  }
+  if (flight.consumers) {
     const remaining = flight.fuelRemaining
     const seconds = remaining.toFixed(1)
     bar.setAttribute('aria-valuenow', seconds)

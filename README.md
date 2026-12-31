@@ -4,7 +4,7 @@ Open [the standalone game](dist/Flying-Contraptions.html) in a desktop browser w
 
 ## Workshop
 
-Your first session opens with a single fuselage. It becomes a saved design when you edit, name or launch it. Returning players resume their selected build. Open Hangar to try the four premade machines, including The Kestrel. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+Your first session opens with a single fuselage. It becomes a saved design when you edit, name or launch it. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
 
 ## On location
 
@@ -18,13 +18,29 @@ Hangar is locked during flight. Workshop returns to editing and ends an unfinish
 
 ## Fuel and remote rockets
 
-Choose **Power** in the parts filter. Each engine with an aligned propeller runs for 18 seconds. The flight instruments show the remaining time and a bar that drains with simulation time. A **Fuel tank** adds a segment, 12 kg and additional drag. One tank extends a single engine to 36 seconds or two working engines to 27 seconds each. Tank mass stays constant throughout the flight.
+Choose **Power** in the parts filter. Each engine with an aligned propeller and each burner paired to a balloon contributes 18 seconds to a shared fuel supply. A **Fuel tank** adds a segment, 12 kg and additional drag. One tank extends a single engine or burner to 36 seconds, or two devices to 27 seconds each. Tank mass stays constant throughout the flight. The gauge shows seconds remaining with every device running. Switching the burners off slows the drain, or stops it entirely if there are no working engines.
 
 An **RC rocket** waits for your signal. Each one gets a numbered tag in the workshop and a matching **Fire** button in flight. Numbers follow the order of the parts and update after removal. Fire them separately or together using the buttons or keys 1–9. Each rocket burns once for three seconds. An offset rocket also turns the aircraft. Retry resets the fuel and rockets. The original Skyrocket under Oddities still fires at launch.
 
+## Ballooning
+
+Open **Hangar → Premade → The Gasbag**, or choose **New build** and filter parts by **Balloon**. Add a wicker **Gondola**, **Hot air balloon** and **Burner**. A fuselage works in place of the gondola. Each cockpit includes a pilot. Click to mount the burner automatically below the balloon. When positioning it by hand, point the burner up the balloon axis with its center about 8.05 m below the envelope center. The inspector shows whether the burner is connected. Each envelope accepts one burner.
+
+Paired balloons launch preheated to 70 °C with the burners lit. Press **B** to switch them off and save fuel. Press again to reheat before touchdown. Watch the temperature and turn on Forces to compare buoyancy with weight. The balloon can keep climbing after you cut the flame.
+
+The model estimates volume from the envelope's circular sections, about 562 m³. Each envelope's lift comes from the density difference between ambient and heated air. It acts vertically at the envelope center, so moving the attachment changes torque. The simulation approximates heat input, cooling and spillage when tilted, with a temperature cap of 115 °C. The gauge averages paired envelopes. Fabric stays inflated and the rigging stays rigid, even with the burner off.
+
+## Other workshop experiments
+
+| Part | What to try |
+|---|---|
+| Soarer wing | Pair the long, raised tips with a fuselage, tailplane and rudder for an efficient glider. |
+| Pontoons | Fit below the fuselage for a more forgiving Ocean landing. The floats must touch first with little tilt or sideways motion. |
+| Clockwork fan | Add a self-contained 12-second spring drive. Its thrust decays as it unwinds. |
+
 ## Oddities
 
-Choose Oddities in the Parts filter to find the five experiments.
+Choose Oddities in the Parts filter to find the eight experiments.
 
 | Part | What to try |
 |---|---|
@@ -33,6 +49,9 @@ Choose Oddities in the Parts filter to find the five experiments.
 | Aerial screw | The 14-second pedal drive also twists the airframe. Compare a centered mount with an offset one. |
 | Parasol | Mount the canopy above the center of mass. Its underside catches more air than its crown. |
 | Skyrocket | Aim the three-second booster through the center of mass for a straight push or offset it for a turning moment. |
+| Flapping wings | A pedal crank beats both wings for 16 seconds. The airfoil samples move through the air with each stroke. Afterward the wings glide. |
+| Parachute | Press P to open all fitted chutes. Each takes 1.65 seconds to inflate and pulls against local airflow at the pack. A high mount helps right the craft. |
+| Anvil | Add a compact 125 kg counterweight. Compare its effect at the nose and tail. |
 
 ## Controls
 
@@ -46,10 +65,12 @@ Choose Oddities in the Parts filter to find the five experiments.
 | Escape | Deselect, close a dialog or return to the workshop |
 | Space in flight | Pause or resume |
 | 1–9 in flight | Fire the matching RC rocket |
+| B in flight | Switch all connected burners off or on |
+| P in flight | Deploy all parachutes once |
 
 Local storage keeps designs, stars, archives, settings and the flight log under the current browser origin. Moving the standalone file or using a different browser or local server may give you a separate hangar. Clearing site data removes local saves. Archived designs can be restored. Permanently deleting a design leaves historical distances and landing markers intact.
 
-To start over, open **Help (?) → Saved game data → Reset game** in the workshop. **Erase game data** permanently clears this game's local builds, favorites, archive, records, landing markers, flight log, memorials and settings. The four premade machines remain available. Cancel or press Escape to keep your save.
+To start over, open **Help (?) → Saved game data → Reset game** in the workshop. **Erase game data** permanently clears this game's local builds, favorites, archive, records, landing markers, flight log, memorials and settings. The five premade machines remain available. Cancel or press Escape to keep your save.
 
 ## Flight model
 
@@ -67,6 +88,7 @@ These are game estimates with approximate coefficients. The model omits turbulen
 | Sea Swallow, unpowered glider | 32.7 s | 477.2 m |
 | The Dart, wingless racer | 4.9 s | 74.7 m |
 | Heavy Lifter, overloaded | 6.0 s | 10.4 m |
+| The Gasbag, burner left on | 89.6 s | 44.6 m |
 
 ## Development
 

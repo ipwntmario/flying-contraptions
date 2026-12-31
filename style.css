@@ -1016,6 +1016,45 @@ td svg.lucide {
   right: var(--pad);
   bottom: var(--pad);
   padding: 14px;
+  max-height: 54vh;
+  overflow: auto;
+}
+#devices {
+  display: grid;
+  gap: 8px;
+}
+#devices[hidden] + #rocket-title {
+  margin-top: 0;
+}
+#rocket-title {
+  margin-top: 14px;
+}
+#temperature {
+  margin-left: auto;
+  color: var(--gold);
+  font: 500 14px 'IBM Plex Mono';
+}
+#devices button {
+  width: 100%;
+  min-width: 146px;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  background: #ffffff18;
+  color: var(--light);
+  font: 700 17px 'Barlow Condensed';
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+#devices button[aria-pressed='true'] {
+  background: linear-gradient(#f8913a, #c84a13);
+  color: white;
+}
+#devices button:hover:not(:disabled) {
+  filter: brightness(1.24);
+}
+#deploy:enabled {
+  background: linear-gradient(#ffdc86, #ffba46);
+  color: var(--ink);
 }
 #rockets .cap {
   margin-bottom: 10px;
@@ -1043,6 +1082,7 @@ td svg.lucide {
   filter: brightness(1.12);
 }
 #triggers b,
+#devices b,
 #rocket-labels span {
   background: #142738;
   border-radius: 50%;

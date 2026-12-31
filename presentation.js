@@ -48,6 +48,7 @@ export class FlightView {
     this.head = head
     this.intro = film && head ? 3.6 : 0
     this.paris = flight.course === 'Paris'
+    this.balloon = flight.envelopes.length > 0
     if (this.paris && film) this.intro += 2.6
     this.acc = 0
     this.prev = flight.pos.clone()
@@ -67,7 +68,7 @@ export class FlightView {
   advancePropellers() {
     if (!this.propellers.size) return
     const f = this.f
-    const power = enginePowerAt(f.time, f.fuelCapacity)
+    const power = enginePowerAt(0, f.fuelRemaining)
     const velocity = f.vel.clone().applyQuaternion(f.q.clone().invert())
     for (const prop of this.propellers.values()) {
       // Windmilling is visual only. Let the shaft coast toward a rate set by axial airspeed.
@@ -136,6 +137,13 @@ export class FlightView {
       camera.lookAt(point.add(new T.Vector3(0.11, -0.112, 0.083).applyQuaternion(orient)))
       return
     }
+    // Centre the tall rig between the basket and the crown, above its mass centre.
+    const deployed = this.f.inflation(this.time)
+    if (this.balloon) {
+      const envelope = this.f.envelopes[0]
+      const center = envelope.r.clone().addScaledVector(envelope.axis, -0.75)
+      target = target.clone().add(center.applyQuaternion(this.q))
+    } else if (deployed) target = target.clone().addScaledVector(new T.Vector3(0, 1, 0), 3.4 * deployed)
     if (!this.film) {
       const offset = [
         [-8, 4, 16],
@@ -145,21 +153,33 @@ export class FlightView {
       ][view]
       camera.position
         .set(...offset)
-        .multiplyScalar(ratio)
+        .multiplyScalar(
+          this.balloon
+            ? Math.max(1, 0.87 / camera.aspect) * (view === 3 ? 3.48 : 2.76)
+            : ratio * (1 + 0.54 * deployed),
+        )
         .add(target)
       if (this.paris) {
         const clearance = 8 + Math.max(0, target.y - 32)
         camera.position.z =
           target.z + T.MathUtils.clamp(camera.position.z - target.z, -clearance, clearance)
+        if ((this.balloon || deployed) && view !== 2)
+          camera.position.x =
+            target.x +
+            Math.sign(offset[0]) *
+              Math.max(Math.abs(camera.position.x - target.x), this.balloon ? 44 : 20 * deployed)
       }
       if (this.f.done) camera.position.y = Math.max(camera.position.y, target.y + 6)
     } else if (
       !this.origin ||
       this.origin.distanceTo(target) > (this.paris && target.y < 85 ? 30 : 65) ||
+      (this.balloon && camera.position.distanceTo(target) < 30) ||
+      (deployed && !this.openChute) ||
       camera.position.distanceTo(target) > 80
     ) {
       // The tripod can pan and tilt. Cuts alone change its position and focal length.
       this.origin = target.clone()
+      this.openChute = !!deployed
       this.station++
       const [lead, elevation, side, lens] = [
         [24, 3, 28, 26],
@@ -183,6 +203,10 @@ export class FlightView {
       camera.position.x = Math.max(9, camera.position.x)
       camera.zoom = lens / 17 / Math.min(ratio, 2.8)
       if (this.paris && target.y < 85) camera.zoom = 0.94 / Math.min(ratio, 2.8)
+      if (this.balloon) {
+        if (this.paris && target.y < 85) camera.position.x = target.x + 41
+        camera.zoom = 0.63 / Math.min(ratio, 2.3)
+      } else if (deployed) camera.zoom = Math.min(camera.zoom, 1.05)
       camera.updateProjectionMatrix()
     }
     camera.lookAt(target)

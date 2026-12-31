@@ -56,6 +56,7 @@
           ><i data-lucide="list-filter"></i
           ><select id="category" aria-label="Filter parts">
             <option>All parts</option>
+            <option>Balloon</option>
             <option>Oddities</option>
             <option>Frame</option>
             <option>Wings</option>
@@ -94,8 +95,19 @@
           <output id="fuel-time"></output>
         </section>
       </div>
-      <section class="panel" id="rockets" aria-label="Remote rockets" hidden>
-        <div class="cap"><i data-lucide="rocket"></i>Remote rockets</div>
+      <section class="panel" id="rockets" aria-label="Flight controls" hidden>
+        <div id="devices">
+          <div id="heat" hidden>
+            <div class="cap">Balloon <output id="temperature"></output></div>
+            <button id="burner" aria-keyshortcuts="B" title="Toggle all connected burners (B)">
+              <b>B</b><span></span>
+            </button>
+          </div>
+          <button id="deploy" aria-keyshortcuts="P" title="Open all parachutes (P)" hidden>
+            <b>P</b><span>Parachute</span>
+          </button>
+        </div>
+        <div class="cap" id="rocket-title"><i data-lucide="rocket"></i>Remote rockets</div>
         <div id="triggers"></div>
       </section>
       <div class="panel" id="crew"></div>

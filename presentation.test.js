@@ -123,7 +123,7 @@ test('touchdown distinguishes gentle rolls, hard landings, dives and inverted hi
   for (const [i, p] of presets.entries()) {
     const f = new Flight(p.parts)
     while (!f.done && f.time < 100) f.step()
-    assert.equal(f.landing.crash, i >= 2)
+    assert.equal(f.landing.crash, i === 2 || i === 3)
   }
 })
 test('experimental surfaces, propulsion and drag respond to geometry, time and relative airflow', () => {

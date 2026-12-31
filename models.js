@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { catalog, rotation, batHeight, batChord, batSweep, deckWidth } from './physics.js'
+import { catalog, rotation, batHeight, batChord, batSweep, deckWidth, envelope } from './physics.js'
 export const V = T.Vector3,
   PI = Math.PI
 const geo = new Map(),
@@ -118,7 +118,7 @@ function fabric(k, id) {
         ((small ? 0 : 0.032) * Math.sin(PI * t) +
           side * (0.048 * Math.sin(PI * t ** 0.68) ** 0.65 + 0.006)) +
       ridge
-    return [chord * (0.5 - t) * taper, y, z]
+    return [chord * (0.5 - t) * taper, y + (id === 'soarer' ? Math.abs(z) * 0.12 : 0), z]
   }
   const steps = [0, 0.035, 0.1, 0.23, 0.4, 0.64, 0.79, 0.96, 1]
   for (let sign of [-1, 1]) {
@@ -131,7 +131,21 @@ function fabric(k, id) {
         const a = steps[j - 1],
           b = steps[j]
         const c =
-          f > 0.85 || f === 0.81 ? red : f > 0.72 ? white : small ? white : j === 7 ? 0xe9bb67 : linen
+          id === 'soarer'
+            ? f > 0.85 || f === 0.81
+              ? 0x176376
+              : f > 0.72
+                ? gold
+                : white
+            : f > 0.85 || f === 0.81
+              ? red
+              : f > 0.72
+                ? white
+                : small
+                  ? white
+                  : j === 7
+                    ? 0xe9bb67
+                    : linen
         for (let s of [1, -1]) {
           const pt = (t, x, d = 0) => point(t, x, s, d * s)
           k.quad(c, pt(a, last), pt(a, z), pt(b, z), pt(b, last))
@@ -158,8 +172,230 @@ function fabric(k, id) {
     }
   }
 }
+function silk(k, parachute = false) {
+  const panels = 16
+  const profile = parachute
+    ? [
+        [3.4, 3.95],
+        [4.1, 3.84],
+        [4.82, 3.4],
+        [5.46, 2.72],
+        [5.96, 1.64],
+        [6.2, 0.33],
+      ]
+    : envelope
+  const navy = 0x183d61
+  for (let i = 0; i < panels; i++) {
+    function pt(u, [y, r], extra = 0) {
+      const a = (2 * PI * (i + u)) / panels
+      const s = r * (0.978 + 0.022 * Math.sin(u * PI)) + extra
+      return [s * Math.cos(a), y, s * Math.sin(a)]
+    }
+    for (let j = 1; j < profile.length; j++) {
+      const lo = profile[j - 1],
+        hi = profile[j]
+      const color = parachute
+        ? i % 2
+          ? white
+          : 0xb02f28
+        : j === 1 || j === 10
+          ? gold
+          : j === 2 || j === 9
+            ? navy
+            : i % 2
+              ? 0xffdc91
+              : 0xb92f24
+      for (let v = 0; v < 4; v++) {
+        const u = v / 4,
+          w = (v + 1) / 4
+        k.quad(color, pt(u, lo), pt(w, lo), pt(w, hi), pt(u, hi))
+      }
+      k.rod(parachute ? white : brass, pt(0, lo), pt(0, hi), 0.018, 0.018, 5)
+    }
+    if (parachute) {
+      k.rod(white, [0, 0, 0], pt(0, profile[0]), 0.014, 0.014, 5)
+      continue
+    }
+    // Scalloped blue sash with gilt edging, an eight-point star in each panel.
+    const sash = (u, h) => pt(u, [h - 0.46 * Math.sin(u * PI), 5.16], 0.073)
+    for (let j = 0; j < 8; j++) {
+      const a = j / 8,
+        b = (j + 1) / 8
+      k.quad(navy, sash(a, -0.52), sash(b, -0.52), sash(b, 1.12), sash(a, 1.12))
+      for (const h of [-0.52, 1.12]) k.rod(gold, sash(a, h), sash(b, h), 0.04, 0.04, 5)
+    }
+    function star(j) {
+      const r = j % 2 ? 0.18 : j % 4 ? 0.34 : 0.53
+      return pt(0.5 + (Math.sin((j * PI) / 8) * r) / 2, [0.02 + r * Math.cos((j * PI) / 8), 5.27])
+    }
+    for (let j = 0; j < 16; j++) k.tri(gold, pt(0.5, [0.02, 5.3]), star(j), star(j + 1))
+    if (i % 2 === 0) k.rod(wood, pt(0, profile[2]), pt(0, [-7.33, 0.78]), 0.025, 0.025, 5)
+  }
+  if (!parachute) {
+    k.ring(brass, [0, -6.4, 0], 0.86, 0.05, flat)
+    k.ring(steel, [0, -7.33, 0], 0.78, 0.035, flat)
+    k.ball(brass, [0, 5.2, 0], [0.27, 0.09, 0.27])
+  }
+}
+function balloonHardware(k, id) {
+  if (id === 'balloon') silk(k)
+  if (id === 'burner') {
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) {
+        k.rod(steel, [s * 0.58, -0.77, t * 0.58], [s * 0.55, 0.72, t * 0.55], 0.037)
+        k.rod(brass, [s * 0.56, 0.58, t * 0.55], [0, 0.42, 0], 0.033)
+        k.rod(wood, [s * 0.58, -0.77, t * 0.58], [s * 0.58, -0.77, 0], 0.052)
+        k.rod(wood, [s * 0.58, -0.77, t * 0.58], [0, -0.77, t * 0.58], 0.052)
+      }
+    k.ring(brass, [0, 0.72, 0], 0.78, 0.041, flat)
+    k.rod(steel, [0, 0.06, 0], [0, 0.59, 0], 0.167, 0.325, 16)
+    for (let j = 0; j < 6; j++)
+      k.ring(j % 2 ? brass : 0xb96931, [0, 0.21 + 0.069 * j, 0], 0.23 + 0.021 * j, 0.029, flat)
+    k.rod(brass, [0, 0.14, 0], [0.45, 0.14, 0], 0.042)
+    k.ring(red, [0.46, 0.14, 0], 0.118, 0.025, aroundX)
+  }
+  if (id === 'gondola') {
+    k.box(bark, [0, -0.48, 0], [1.29, 0.12, 1.29])
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 13; i++) {
+        const y = -0.39 + i * 0.068,
+          c = i % 2 ? 0xb87232 : 0xd49b50
+        k.box(c, [s * 0.67, y, 0], [0.074, 0.065, 1.35])
+        k.box(c, [0, y, s * 0.67], [1.35, 0.065, 0.074])
+      }
+      for (const y of [-0.44, 0.46]) {
+        k.box(bark, [s * 0.676, y, 0], [0.11, 0.105, 1.41])
+        k.box(bark, [0, y, s * 0.676], [1.41, 0.105, 0.11])
+      }
+      for (let j = -5; j <= 5; j++) {
+        const v = j * 0.128
+        k.box(j % 5 ? 0x925829 : bark, [v, 0, s * 0.704], [j % 5 ? 0.021 : 0.073, 0.94, 0.026])
+        k.box(j % 5 ? 0x925829 : bark, [s * 0.704, 0, v], [0.026, 0.94, j % 5 ? 0.021 : 0.073])
+      }
+      k.ball(0xb99560, [s * 0.35, -0.06, 0.79], [0.186, 0.318, 0.142])
+      k.rod(0xf2ce87, [s * 0.35, 0.27, 0.8], [s * 0.35, 0.46, 0.675], 0.036)
+    }
+  }
+}
+function fittings(k, id) {
+  if (id === 'chute') {
+    k.box(0x58452b, [0, 0, 0], [0.81, 0.33, 0.65])
+    k.box(0xa03227, [0, 0.08, 0], [0.83, 0.15, 0.67])
+    for (const s of [-1, 1]) {
+      k.box(white, [s * 0.25, 0, 0], [0.075, 0.37, 0.69])
+      k.box(brass, [s * 0.25, 0.03, 0.35], [0.13, 0.13, 0.035])
+    }
+    k.ring(brass, [0.42, 0, 0], 0.106, 0.023, flat)
+  }
+  if (id === 'floats') {
+    for (const s of [-1, 1]) {
+      const z = s * 1.18
+      const sections = [
+        [-1.9, -0.39, 0.077],
+        [-0.94, -0.39, 0.21],
+        [0.76, -0.39, 0.24],
+        [1.5, -0.31, 0.2],
+        [1.9, -0.154, 0.036],
+      ]
+      for (let j = 1; j < sections.length; j++) {
+        const [x, y, r] = sections[j - 1],
+          [x2, y2, r2] = sections[j]
+        k.rod(j === 4 ? red : 0xf1c577, [x, y, z], [x2, y2, z], r, r2, 12)
+      }
+      for (const x of [-0.85, 0.74]) {
+        k.rod(wood, [x, -0.34, z], [x, 0.62, s * 0.28], 0.054)
+        k.rod(steel, [x, -0.34, z], [x, -0.34, 0], 0.036)
+        k.ring(brass, [x, -0.39, z], x > 0 ? 0.241 : 0.22, 0.032, aroundX)
+      }
+    }
+  }
+  if (id === 'anvil') {
+    k.box(steel, [0, -0.18, 0], [0.48, 0.08, 0.34])
+    k.rod(steel, [0, -0.15, 0], [0, 0.104, 0], 0.18, 0.116, 6)
+    k.box(0x414652, [-0.095, 0.102, 0], [0.65, 0.158, 0.31])
+    k.box(silver, [-0.095, 0.191, 0], [0.65, 0.036, 0.31])
+    k.rod(steel, [0.21, 0.134, 0], [0.455, 0.168, 0], 0.1, 0.008, 9)
+    for (const s of [-1, 1]) k.box(tire, [s * 0.215, -0.18, 0], [0.09, 0.086, 0.37])
+  }
+  if (id === 'fan') {
+    k.rod(0x1c5d59, [-0.4, 0, 0], [0.18, 0, 0], 0.308, 0.296, 16)
+    for (let j = 0; j < 6; j++) {
+      const p = (t) => [t, 0.8 * Math.cos((j * PI) / 3), 0.8 * Math.sin((j * PI) / 3)]
+      k.rod(brass, [-0.18, 0, 0], p(0.06), 0.028)
+      k.rod(steel, p(0.06), p(0.39), 0.022)
+    }
+    for (const x of [0.06, 0.39]) k.ring(brass, [x, 0, 0], 0.8, 0.036, aroundX)
+    k.rod(brass, [-0.24, 0.26, 0], [-0.24, 0.55, 0], 0.036)
+    for (const s of [-1, 1]) k.ring(gold, [-0.24, 0.55, s * 0.106], 0.103, 0.026, aroundX)
+  }
+}
+function movableParts(id) {
+  if (id === 'burner') {
+    const fire = new Kit()
+    fire.rod(0xff6e19, [0, 0, 0], [0, 1.68, 0], 0.27, 0.025, 9)
+    fire.rod(0xffdb47, [0, 0, 0], [0, 0.95, 0], 0.291, 0.025, 11)
+    const m = fire.mesh(new T.MeshBasicMaterial({ vertexColors: true }))
+    m.position.y = 0.58
+    m.visible = false
+    m.castShadow = false
+    return [m]
+  }
+  if (id === 'fan') {
+    const rotor = new Kit()
+    rotor.rod(brass, [0.18, 0, 0], [0.36, 0, 0], 0.171, 0.126)
+    for (let j = 0; j < 6; j++) {
+      const p = (u, r, x) => [x, Math.cos((j * PI) / 3 + u) * r, Math.sin((j * PI) / 3 + u) * r]
+      rotor.quad(
+        0x37a095,
+        p(-0.3, 0.13, 0.33),
+        p(0.14, 0.13, 0.18),
+        p(0.49, 0.73, 0.18),
+        p(-0.07, 0.73, 0.33),
+      )
+      rotor.quad(
+        white,
+        p(-0.07, 0.73, 0.33),
+        p(0.49, 0.73, 0.18),
+        p(0.49, 0.76, 0.18),
+        p(-0.07, 0.76, 0.33),
+      )
+    }
+    return [rotor.mesh()]
+  }
+  if (id === 'flapper')
+    return [-1, 1].map((sign) => {
+      const wing = new Kit()
+      wing.rod(wood, [0.64, 0, 0], [0.64, 0, 4.1 * sign], 0.065, 0.024)
+      for (let i = 0; i < 13; i++) {
+        const a = i * 0.31 * sign,
+          b = (i + 1) * 0.31 * sign
+        const x = -0.95 + 0.4 * (i / 13) ** 3
+        const c = i > 10 ? 0x1d5165 : i % 2 ? white : 0xedd1a0
+        wing.quad(c, [0.68, 0, a], [0.68, 0, b], [x + 0.25, 0, b], [x + 0.25, 0, a])
+        wing.tri(c, [x + 0.25, 0, b], [x, 0, (a + b) / 2], [x + 0.25, 0, a])
+        wing.rod(brass, [0.68, 0.01, a], [x + 0.16, 0, a], 0.017, 0.008, 5)
+      }
+      return wing.mesh()
+    })
+  return []
+}
+let canopy
+export function chuteModel() {
+  if (!canopy) {
+    const k = new Kit()
+    silk(k, true)
+    canopy = k.mesh()
+  }
+  return canopy.clone()
+}
 function build(id) {
   const k = new Kit()
+  balloonHardware(k, id)
+  fittings(k, id)
+  if (id === 'flapper') {
+    k.box(wood, [0, 0, 0], [1.46, 0.17, 0.38])
+    k.rod(brass, [-0.41, 0, 0], [0.69, 0, 0], 0.13, 0.13)
+  }
   if (id === 'cage') {
     for (const x of [-0.49, 0.49]) {
       k.ring(bark, [x, 0, 0], 1.95, 0.036, aroundX, [3 / 1.95, 1, 1])
@@ -277,7 +513,7 @@ function build(id) {
       k.ball(gold, [-0.09, 0.45, 0], [0.04, 0.04, 0.04])
     }
   }
-  if (['wing', 'tail', 'short'].includes(id)) fabric(k, id)
+  if (['wing', 'tail', 'short', 'soarer'].includes(id)) fabric(k, id)
   if (id === 'fuselage') {
     const stations = [
       [-3.92, 0.056],
@@ -446,7 +682,9 @@ function build(id) {
       }
     }
   }
-  return k.mesh()
+  const root = k.mesh()
+  for (const child of movableParts(id)) root.add(child)
+  return root
 }
 const prefabs = {}
 let pilot, plume
@@ -509,6 +747,11 @@ function aviator() {
 export function model(p) {
   const m = (prefabs[p.id] ??= build(p.id)).clone()
   if (p.id === 'fuselage') m.add((pilot ??= aviator()).clone())
+  if (p.id === 'gondola') {
+    const crew = (pilot ??= aviator()).clone()
+    crew.position.x = 0
+    m.add(crew)
+  }
   if (p.id === 'rocket' || p.id === 'remote') {
     if (!plume) {
       const k = new Kit()
