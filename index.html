@@ -44,6 +44,7 @@
       </div>
     </header>
     <main id="edit">
+      <div id="socket" hidden></div>
       <aside class="panel" id="parts">
         <div class="heading">
           <i data-lucide="boxes"></i>
@@ -63,8 +64,14 @@
             <option>Power</option></select
           ><i data-lucide="chevron-down"></i
         ></label>
+        <label id="mount-choice" hidden>Attach to<select id="attach"></select></label>
         <div id="grid"></div>
-        <button id="new" class="secondary"><i data-lucide="plus"></i>New build</button>
+        <div id="starts">
+          <button id="new" class="secondary"><i data-lucide="plus"></i>New build</button>
+          <button id="solo" class="secondary" title="Start with just the pilot">
+            <i data-lucide="person-standing"></i>Solo pilot
+          </button>
+        </div>
       </aside>
       <button id="expand" class="panel" hidden><i data-lucide="boxes"></i>Parts</button>
       <button id="name" class="panel"><span></span><i data-lucide="pencil"></i></button>
@@ -97,6 +104,7 @@
       </div>
       <section class="panel" id="rockets" aria-label="Flight controls" hidden>
         <div id="devices">
+          <div id="engines" hidden></div>
           <div id="heat" hidden>
             <div class="cap">Balloon <output id="temperature"></output></div>
             <button id="burner" aria-keyshortcuts="B" title="Toggle all connected burners (B)">

@@ -9,16 +9,27 @@ const heat = document.querySelector('#heat')
 const temperature = document.querySelector('#temperature')
 const burner = document.querySelector('#burner')
 const deploy = document.querySelector('#deploy')
+const engines = document.querySelector('#engines')
 const triggers = document.querySelector('#triggers')
 const labels = document.querySelector('#rocket-labels')
 const point = new Vector3()
 const remotes = []
+const engineTags = new Map()
 
 // The markers are projected from the same meshes used for picking and editing.
 // Keep them out of the model bounds and the pointer ray used to move parts.
-export function markRockets(aircraft, channels) {
+export function markControls(aircraft, { channels, engines }) {
   labels.replaceChildren()
   remotes.length = 0
+  engineTags.clear()
+  if (engines.size > 1)
+    for (const [index, engine] of engines) {
+      const tag = document.createElement('span')
+      tag.className = 'engine-tag'
+      tag.textContent = 'E' + engine.number
+      labels.append(tag)
+      engineTags.set(engine.number, { mesh: aircraft.children[index], tag })
+    }
   for (const [index, channel] of channels) {
     const tag = document.createElement('span')
     tag.textContent = channel
@@ -31,7 +42,7 @@ export function positionLabels(camera, hidden) {
   labels.hidden = hidden
   if (hidden) return
   const placed = []
-  for (const { mesh, tag } of remotes) {
+  for (const { mesh, tag } of [...remotes, ...engineTags.values()]) {
     point.setFromMatrixPosition(mesh.matrixWorld).project(camera)
     tag.hidden = Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1
     if (tag.hidden) continue
@@ -45,15 +56,29 @@ export function positionLabels(camera, hidden) {
   }
 }
 
-export function setupControls(flight, fire) {
+export function setupControls(flight, fire, switchEngine) {
+  engines.hidden = !flight.engines.size
+  engines.replaceChildren()
+  for (const { number } of flight.engines.values()) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.engine = number
+    button.setAttribute('aria-label', 'Engine ' + number)
+    button.title =
+      'Engine ' + number + (number <= 9 ? ' · Shift + ' + number : '') + (number === 1 ? ' or E' : '')
+    if (number <= 9)
+      button.setAttribute('aria-keyshortcuts', (number === 1 ? 'E ' : '') + 'Shift+' + number)
+    button.innerHTML = '<b>E' + number + '</b> Engine <span></span>'
+    button.onclick = () => switchEngine(number)
+    engines.append(button)
+  }
+  panel.scrollTop = 0
   heat.hidden = !flight.envelopes.length
   deploy.hidden = !flight.chutes.size
-  document.querySelector('#devices').hidden = heat.hidden && deploy.hidden
+  document.querySelector('#devices').hidden = heat.hidden && deploy.hidden && engines.hidden
   document.querySelector('#rocket-title').hidden = !remotes.length
   fuel.hidden = !flight.consumers
-  fuel.title = flight.burners.size
-    ? 'Remaining seconds with all engines and burners running'
-    : 'Remaining engine time'
+  fuel.title = 'Seconds remaining with all connected engines and burners running'
   bar.replaceChildren()
   if (flight.consumers) {
     bar.setAttribute('aria-valuemax', flight.fuelCapacity)
@@ -84,7 +109,17 @@ export function setupControls(flight, fire) {
 }
 
 export function updateControls(flight, intro, paused) {
-  panel.hidden = (!remotes.length && heat.hidden && deploy.hidden) || !!intro || flight.done
+  panel.hidden =
+    (!remotes.length && heat.hidden && deploy.hidden && engines.hidden) || !!intro || flight.done
+  for (const { number, prop, on } of flight.engines.values()) {
+    const button = engines.children[number - 1]
+    button.disabled = paused || panel.hidden || prop < 0 || !flight.fuelRemaining
+    button.setAttribute('aria-pressed', on)
+    button.lastElementChild.textContent =
+      prop < 0 ? 'No prop' : !flight.fuelRemaining ? 'Empty' : on ? 'On' : 'Off'
+    const marker = engineTags.get(number)
+    if (marker) marker.tag.dataset.state = on ? 'on' : 'off'
+  }
   if (!heat.hidden) {
     temperature.textContent = Math.round(15 + flight.rise) + ' °C'
     burner.disabled = paused || panel.hidden || !flight.fuelRemaining || !flight.burners.size

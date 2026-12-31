@@ -6,6 +6,14 @@ Open [the standalone game](dist/Flying-Contraptions.html) in a desktop browser w
 
 Your first session opens with a single fuselage. It becomes a saved design when you edit, name or launch it. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
 
+## Solo pilot
+
+Choose **Solo pilot** beside New build to start a separate design with a 72 kg volunteer and no fuselage. Launch him as he is, or choose **Attach to** before adding a part. Click his helmet, torso or a limb to select a mounting point directly. The gold circle shows the selected mount. **Automatic** picks a starting point for each part type. Select an existing part and change **Mounted on** to move it to a different spot, then use the usual translation and rotation tools to fine-tune its position.
+
+Try fitting a parachute to the helmet and opening it with **P**. For a less predictable experiment, use Automatic and add an engine, propeller, engine and propeller in that order. He'll carry one working assembly in each hand. Try stopping one while leaving the other running.
+
+The pilot has nine limited joints at his neck, shoulders, elbows, hips and knees. Joint loads include air resistance, acceleration of the harness and the forces acting on attached equipment. Limb poses move the mass center, contacts, aerodynamic samples and thrust directions. The torso uses the initial inertia tensor, with approximate joint inertias and damping. Parts can pass through each other. After a solo crash a brief settling motion plays on the landing marker without changing the score.
+
 ## On location
 
 Use the two buttons above Launch to set the location and camera. Meadow and Film are the defaults. Click the location to cycle through Meadow, Ocean and Paris. Turn off Film to use the chase camera. The game remembers both settings.
@@ -20,7 +28,9 @@ Hangar is locked during flight. Workshop returns to editing and ends an unfinish
 
 Choose **Power** in the parts filter. Each engine with an aligned propeller and each burner paired to a balloon contributes 18 seconds to a shared fuel supply. A **Fuel tank** adds a segment, 12 kg and additional drag. One tank extends a single engine or burner to 36 seconds, or two devices to 27 seconds each. Tank mass stays constant throughout the flight. The gauge shows seconds remaining with every device running. Switching the burners off slows the drain, or stops it entirely if there are no working engines.
 
-An **RC rocket** waits for your signal. Each one gets a numbered tag in the workshop and a matching **Fire** button in flight. Numbers follow the order of the parts and update after removal. Fire them separately or together using the buttons or keys 1–9. Each rocket burns once for three seconds. An offset rocket also turns the aircraft. Retry resets the fuel and rockets. The original Skyrocket under Oddities still fires at launch.
+Rotary engines start on. Click **E1**, **E2** or another engine switch to cut or restart that engine independently. **E** switches the first engine and **Shift + 1–9** select individual engines. With several engines, the tags on the model match the switches. An engine marked **No prop** needs a propeller aligned with its shaft. In a solo build the two parts must share a mount. A switched-off engine uses no fuel and its propeller can windmill. The gauge shows the time left at full consumption, so with half the devices running it drains at half speed.
+
+An **RC rocket** waits for your signal. Each one gets a numbered tag in the workshop and a matching **Fire** button in flight. Numbers follow the order of the parts and update after removal. Fire them separately or together using the buttons or keys 1–9. Each rocket burns once for three seconds. An offset rocket also turns the aircraft. Retry resets the fuel, switches and rockets. The original Skyrocket under Oddities still fires at launch.
 
 ## Ballooning
 
@@ -65,6 +75,7 @@ Choose Oddities in the Parts filter to find the eight experiments.
 | Escape | Deselect, close a dialog or return to the workshop |
 | Space in flight | Pause or resume |
 | 1–9 in flight | Fire the matching RC rocket |
+| E or Shift + 1–9 in flight | Toggle the first or numbered rotary engine |
 | B in flight | Switch all connected burners off or on |
 | P in flight | Deploy all parachutes once |
 
@@ -80,7 +91,7 @@ Standard wing and tail forces use seven spanwise samples apiece. Local velocity 
 
 Use Forces in flight to see thrust, weight and the aerodynamic load decomposed into components along and perpendicular to the airspeed. Arrows originate at the center of mass and use square-root scaling for visibility. The listed values are in newtons. The physics applies each force at its own location.
 
-These are game estimates with approximate coefficients. The model omits turbulence, detailed wakes, individual propeller blade dynamics, material failure and post-impact motion. Oriented part bounds approximate first surface contact. The islands, trees and mountains are scenic. Landing severity combines vertical speed at the first contact point, sideways slip and angular speed. A badly tilted or excessively fast impact can also count as a crash. These thresholds are a gameplay choice.
+These are game estimates with approximate coefficients. The model omits turbulence, detailed wakes, individual propeller blade dynamics and material failure. Oriented part bounds approximate first surface contact. The islands, trees and mountains are scenic. Landing severity combines vertical speed at the first contact point, sideways slip and angular speed. A badly tilted or excessively fast impact can also count as a crash. These thresholds are a gameplay choice.
 
 | Standard build (Meadow or Ocean) | Flight time | Distance |
 |---|---:|---:|

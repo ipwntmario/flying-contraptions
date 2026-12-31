@@ -388,7 +388,99 @@ export function chuteModel() {
   }
   return canopy.clone()
 }
+function soloPilot() {
+  const k = new Kit(),
+    suit = 0x573122,
+    bootLeather = 0x392524,
+    trousers = 0x365267
+  k.rod(suit, [0, -0.068, 0], [0, 0.345, 0], 0.164, 0.216, 14)
+  k.ball(suit, [0, 0.325, 0], [0.19, 0.114, 0.256])
+  k.ball(trousers, [0, -0.069, 0], [0.164, 0.14, 0.205])
+  k.rod(bootLeather, [0, -0.074, 0], [0, 0.006, 0], 0.186, 0.185, 14)
+  k.box(brass, [0.19, -0.033, 0], [0.034, 0.08, 0.117])
+  k.box(bark, [0.211, -0.033, 0], [0.014, 0.045, 0.073])
+  k.rod(0xd83425, [0, 0.364, 0], [0, 0.468, 0], 0.203, 0.17, 18)
+  k.ring(red, [0, 0.413, 0], 0.184, 0.035, flat)
+  k.ball(red, [-0.193, 0.424, 0.03], [0.115, 0.081, 0.097])
+  k.quad(red, [-0.22, 0.476, 0.05], [-0.22, 0.375, 0.05], [-0.54, 0.425, 0.093], [-0.51, 0.54, 0.088])
+  k.quad(
+    0xc52e20,
+    [-0.51, 0.54, 0.088],
+    [-0.54, 0.425, 0.093],
+    [-0.79, 0.38, 0.143],
+    [-0.89, 0.487, 0.15],
+  )
+  k.tri(red, [-0.2, 0.4, 0.03], [-0.48, 0.311, -0.05], [-0.47, 0.433, 0.074])
+  for (const s of [-1, 1]) {
+    k.rod(wood, [0.152, 0, s * 0.078], [0.173, 0.344, s * 0.128], 0.033)
+    k.rod(wood, [-0.155, 0, s * 0.078], [-0.17, 0.35, s * 0.128], 0.034)
+    k.box(brass, [0.194, 0.17, s * 0.103], [0.036, 0.062, 0.074])
+    k.box(bootLeather, [0.215, 0.17, s * 0.103], [0.011, 0.031, 0.045])
+    k.ball(white, [0.129, 0.35, s * 0.102], [0.067, 0.052, 0.105])
+  }
+  for (let i = 0; i < 4; i++)
+    k.ball(gold, [0.195 + i * 0.006, 0.045 + i * 0.073, 0], [0.014, 0.018, 0.018])
+  const torso = k.mesh()
+  const neck = new T.Group()
+  neck.name = 'head'
+  const head = aviator().getObjectByName('pilot-head')
+  head.position.set(0, 0.667, 0)
+  head.rotation.y = -0.14
+  neck.add(head)
+  torso.add(neck)
+  function limb(k, name) {
+    const mesh = k.mesh()
+    mesh.name = name
+    torso.add(mesh)
+  }
+  for (const [side, s] of [
+    ['left', -1],
+    ['right', 1],
+  ]) {
+    const upper = new Kit(),
+      hand = new Kit(),
+      thigh = new Kit(),
+      boot = new Kit()
+    const shoulder = [0, 0.334, s * 0.213],
+      elbow = [0.045, 0.19, s * 0.535],
+      wrist = [0.28, 0.227, s * 0.653]
+    upper.ball(suit, shoulder, [0.105, 0.107, 0.108])
+    upper.rod(suit, shoulder, elbow, 0.105, 0.077)
+    upper.rod(wood, [0.023, 0.273, s * 0.355], [0.026, 0.256, s * 0.394], 0.102, 0.102)
+    upper.ball(brass, [0.114, 0.261, s * 0.394], [0.018, 0.025, 0.022])
+    hand.ball(suit, elbow, [0.081, 0.083, 0.085])
+    hand.rod(suit, elbow, wrist, 0.083, 0.068)
+    hand.rod(bootLeather, [0.225, 0.22, s * 0.62], wrist, 0.094, 0.085)
+    hand.rod(brass, [0.225, 0.22, s * 0.62], [0.236, 0.222, s * 0.624], 0.096, 0.096)
+    hand.ball(wood, [0.359, 0.245, s * 0.69], [0.109, 0.098, 0.09], 2)
+    hand.rod(wood, [0.337, 0.282, s * 0.689], [0.363, 0.397, s * 0.681], 0.048, 0.031)
+    hand.ball(wood, [0.363, 0.397, s * 0.681], [0.032, 0.034, 0.032])
+    for (let j = 0; j < 4; j++)
+      hand.ball(0xc98749, [0.431, 0.188 + j * 0.037, s * 0.671], [0.039, 0.024, 0.06])
+    const hip = [0, -0.085, s * 0.115],
+      knee = [0.072, -0.5, s * 0.157],
+      ankle = [0.014, -0.91, s * 0.186]
+    thigh.ball(trousers, hip, [0.117, 0.118, 0.108])
+    thigh.rod(trousers, hip, knee, 0.115, 0.084)
+    thigh.rod(0x283b48, [0.051, -0.39, s * 0.146], [0.058, -0.428, s * 0.15], 0.1, 0.099)
+    boot.ball(trousers, knee, [0.089, 0.091, 0.09])
+    boot.rod(trousers, knee, ankle, 0.086, 0.073)
+    boot.rod(bootLeather, [0.053, -0.63, s * 0.166], ankle, 0.103, 0.085)
+    boot.rod(wood, [0.057, -0.611, s * 0.165], [0.05, -0.665, s * 0.169], 0.11, 0.105)
+    boot.box(brass, [0.151, -0.64, s * 0.168], [0.027, 0.045, 0.052])
+    boot.ball(bootLeather, [0.083, -0.936, s * 0.19], [0.173, 0.089, 0.105], 2)
+    boot.box(tire, [0.083, -1.009, s * 0.19], [0.296, 0.046, 0.176])
+    for (let j = 0; j < 3; j++)
+      boot.box(wood, [0.155 - j * 0.016, -0.867 - j * 0.039, s * 0.19], [0.019, 0.013, 0.125])
+    limb(upper, side + 'Arm')
+    limb(hand, side + 'Hand')
+    limb(thigh, side + 'Thigh')
+    limb(boot, side + 'Boot')
+  }
+  return torso
+}
 function build(id) {
+  if (id === 'pilot') return soloPilot()
   const k = new Kit()
   balloonHardware(k, id)
   fittings(k, id)

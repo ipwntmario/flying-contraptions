@@ -49,6 +49,13 @@ export class FlightView {
     this.intro = film && head ? 3.6 : 0
     this.paris = flight.course === 'Paris'
     this.balloon = flight.envelopes.length > 0
+    this.compact =
+      !!flight.rig &&
+      !this.balloon &&
+      flight.contacts.every((p) => p.length() < 2.8) &&
+      !flight.movingTips.length
+    this.blend = 1
+    this.settleTime = 0
     if (this.paris && film) this.intro += 2.6
     this.acc = 0
     this.prev = flight.pos.clone()
@@ -58,8 +65,10 @@ export class FlightView {
     this.q = this.rot.clone()
     this.time = 0
     this.propellers = new Map()
-    for (const [index, axis] of flight.drivenProps) {
-      this.propellers.set(index, { axis, rate: 86, previous: 0, angle: 0, display: 0 })
+    for (const engine of flight.engines.values()) {
+      if (engine.prop < 0) continue
+      const axis = flight.drivenProps.get(engine.prop)
+      this.propellers.set(engine.prop, { engine, axis, rate: 86, previous: 0, angle: 0, display: 0 })
     }
   }
   get establishing() {
@@ -73,7 +82,12 @@ export class FlightView {
     for (const prop of this.propellers.values()) {
       // Windmilling is visual only. Let the shaft coast toward a rate set by axial airspeed.
       const windmill = T.MathUtils.clamp(velocity.dot(prop.axis) * 1.5, -86, 86)
-      prop.rate = T.MathUtils.damp(prop.rate, T.MathUtils.lerp(windmill, 86, power), 2.5, DT)
+      prop.rate = T.MathUtils.damp(
+        prop.rate,
+        T.MathUtils.lerp(windmill, 86, prop.engine.on ? power : 0),
+        2.5,
+        DT,
+      )
       prop.previous = prop.angle
       prop.angle += prop.rate * DT
     }
@@ -94,11 +108,22 @@ export class FlightView {
       this.acc -= DT
     }
     const blend = f.done ? 1 : this.acc / DT
+    this.blend = blend
     this.pos.lerpVectors(this.prev, f.pos, blend)
     this.q.slerpQuaternions(this.rot, f.q, blend)
     for (const prop of this.propellers.values())
       prop.display = T.MathUtils.lerp(prop.previous, prop.angle, blend)
     this.time = Math.max(0, f.time - (1 - blend) * DT)
+  }
+  settle(dt) {
+    if (!this.f.rig || !this.f.landing?.crash || this.settleTime >= 2) return false
+    this.acc += dt
+    while (this.acc >= DT && this.settleTime < 2) {
+      this.f.rig.settle(DT, this.q, this.pos)
+      this.settleTime += DT
+      this.acc -= DT
+    }
+    return true
   }
   frame(camera, target, view) {
     const ratio = Math.max(1, 1.35 / camera.aspect)
@@ -144,6 +169,9 @@ export class FlightView {
       const center = envelope.r.clone().addScaledVector(envelope.axis, -0.75)
       target = target.clone().add(center.applyQuaternion(this.q))
     } else if (deployed) target = target.clone().addScaledVector(new T.Vector3(0, 1, 0), 3.4 * deployed)
+    const close = this.compact && !deployed
+    const bulky = close && this.f.mass > 120
+    if (bulky) target = target.clone().add(new T.Vector3(0, 0.34, 0))
     if (!this.film) {
       const offset = [
         [-8, 4, 16],
@@ -152,11 +180,11 @@ export class FlightView {
         [7, 2.6, 12],
       ][view]
       camera.position
-        .set(...offset)
+        .set(...(close && view === 0 ? [12, 2.5, 13] : offset))
         .multiplyScalar(
           this.balloon
             ? Math.max(1, 0.87 / camera.aspect) * (view === 3 ? 3.48 : 2.76)
-            : ratio * (1 + 0.54 * deployed),
+            : ratio * (this.compact ? (bulky ? 0.56 : 0.39) + 1.15 * deployed : 1 + 0.54 * deployed),
         )
         .add(target)
       if (this.paris) {
@@ -172,6 +200,7 @@ export class FlightView {
       if (this.f.done) camera.position.y = Math.max(camera.position.y, target.y + 6)
     } else if (
       !this.origin ||
+      (close && (this.origin.distanceTo(target) > 11 || camera.position.distanceTo(target) < 7)) ||
       this.origin.distanceTo(target) > (this.paris && target.y < 85 ? 30 : 65) ||
       (this.balloon && camera.position.distanceTo(target) < 30) ||
       (deployed && !this.openChute) ||
@@ -202,6 +231,11 @@ export class FlightView {
       }
       camera.position.x = Math.max(9, camera.position.x)
       camera.zoom = lens / 17 / Math.min(ratio, 2.8)
+      if (close) {
+        camera.position.sub(target).multiplyScalar(0.28).add(target)
+        camera.position.y = Math.max(1.3, camera.position.y)
+        camera.zoom = (bulky ? 1 : 1.38) / Math.min(ratio, 2.8)
+      }
       if (this.paris && target.y < 85) camera.zoom = 0.94 / Math.min(ratio, 2.8)
       if (this.balloon) {
         if (this.paris && target.y < 85) camera.position.x = target.x + 41

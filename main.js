@@ -5,6 +5,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import {
   createIcons,
   Hammer,
+  PersonStanding,
   Flame,
   Warehouse,
   BookOpen,
@@ -55,10 +56,11 @@ import {
   rotation,
 } from './physics.js'
 import { world } from './world.js'
+import { mountsOnPilot, defaultMount, snapToPilot } from './pilot.js'
 import { parisScene } from './paris.js'
 import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
 import { partNotes, screwAngle, fanAngle, beatAngle } from './physics.js'
-import { markRockets, positionLabels, setupControls, updateControls } from './flight-controls.js'
+import { markControls, positionLabels, setupControls, updateControls } from './flight-controls.js'
 import { FlightView, volunteer, filmGrain } from './presentation.js'
 import pianoURL from './ragtime.mp3?inline'
 const $ = (q) => document.querySelector(q),
@@ -74,6 +76,7 @@ const icons = () =>
       Rocket,
       Crosshair,
       Hammer,
+      PersonStanding,
       Flame,
       Warehouse,
       BookOpen,
@@ -308,7 +311,15 @@ function center() {
     bounds.getCenter(orbit.target)
     d = Math.max(d, extent.y * 2.9, (extent.z * 2.25 * h) / avail)
   }
-  camera.position.set(0.587, 0.227, 0.81).normalize().multiplyScalar(d).add(orbit.target)
+  if (isSolo()) {
+    aircraft.updateWorldMatrix(true, false)
+    const bounds = new T.Box3().setFromObject(aircraft, true)
+    const extent = bounds.getSize(new V())
+    bounds.getCenter(orbit.target)
+    d = Math.max(5.9, extent.y * 2.92, ((extent.z + 0.45 * extent.x) * 2.2 * h) / avail, extent.x * 1.45)
+    camera.position.set(0.94, 0.165, 0.43)
+  } else camera.position.set(0.587, 0.227, 0.81)
+  camera.position.normalize().multiplyScalar(d).add(orbit.target)
   orbit.update()
 }
 const previewScene = new T.Scene(),
@@ -367,6 +378,7 @@ function partsGrid() {
   )
 }
 for (const [id, [label, mass]] of Object.entries(catalog)) {
+  if (id === 'pilot') continue
   const part = model({ id, p: [0, 0, 0], r: [0, 0, 0] })
   if (id === 'prop') part.rotation.x = -1.15
   const img = preview(
@@ -454,6 +466,7 @@ function history(from, to) {
 function openBuild(b) {
   if (flight) return
   build = copy(b)
+  $('#attach').value = ''
   db.current = build.id
   save()
   undo = []
@@ -464,16 +477,64 @@ function openBuild(b) {
   center()
   close()
 }
-function fresh() {
-  const b = { name: 'Prototype ' + ++db.count, parts: [], id: newId() }
+function isSolo() {
+  return build.parts[0]?.id === 'pilot'
+}
+const mountOptions = Object.entries(mountsOnPilot)
+  .map(([key, site]) => '<option value="' + key + '">' + site.label + '</option>')
+  .join('')
+$('#attach').innerHTML = '<option value="">Automatic</option>' + mountOptions
+$('#attach').onchange = () => select(-1)
+function fresh(solo = false) {
+  const b = {
+    name: (solo ? 'Daredevil ' : 'Prototype ') + ++db.count,
+    parts: solo ? [copy(mounts.pilot)] : [],
+    id: newId(),
+  }
   db.builds.unshift(copy(b))
   openBuild(b)
-  toast('Choose a part to start building')
+  if (solo) {
+    $('#category').value = 'All parts'
+    partsGrid()
+    $('#grid').scrollTop = $('#grid').scrollLeft = 0
+  }
+  toast(
+    solo ? 'Click the pilot or use Attach to, then choose a part' : 'Choose a part to start building',
+  )
+}
+function matchEngine(key) {
+  const engine = [...properties(build.parts).engines.values()].find(
+    (e) => e.prop < 0 && (!key || build.parts[e.index].mount === key),
+  )
+  return engine && build.parts[engine.index]
+}
+function attachPropeller(p, motor) {
+  p.r = motor.r.slice()
+  p.p = new V(0.56, 0, 0)
+    .applyQuaternion(rotation(motor))
+    .add(new V(...motor.p))
+    .toArray()
+  if (motor.mount) p.mount = motor.mount
+}
+function remount(index, key) {
+  edit(() => {
+    const p = build.parts[index]
+    const prop = properties(build.parts).engines.get(index)?.prop
+    snapToPilot(p, key)
+    if (prop >= 0) attachPropeller(build.parts[prop], p)
+  })
 }
 function addPart(id, pos) {
+  if (id === 'pilot') return
   edit(() => {
     const p = copy(mounts[id])
-    if (pos) p.p = pos
+    const key = isSolo() ? $('#attach').value : ''
+    const motor = !pos && id === 'prop' && matchEngine(key)
+    if (motor) attachPropeller(p, motor)
+    else if (isSolo()) {
+      snapToPilot(p, key || defaultMount(id, build.parts))
+      if (pos) p.p = pos
+    } else if (pos) p.p = pos
     else if (id === 'balloon' || id === 'burner') {
       const counterpart = build.parts.find((t) => t.id === (id === 'balloon' ? 'burner' : 'balloon'))
       if (counterpart) {
@@ -555,7 +616,9 @@ function tool(m) {
     toast('Select a part on your machine to ' + (m === 'rotate' ? 'rotate' : 'move') + ' it')
 }
 function stats() {
-  const { mass, area, com, power, fuelCapacity, burners, envelopes } = properties(build.parts)
+  const info = properties(build.parts)
+  const { mass, area, com, power, fuelCapacity, burners, envelopes } = info
+  markControls(aircraft, info)
   $('#mass').classList.toggle('active', showBalance)
   $('#balance').hidden = !showBalance || !mass
   $('#balance').innerHTML =
@@ -585,12 +648,12 @@ function stats() {
   $('#undo').disabled = !undo.length
   $('#redo').disabled = !redo.length
 }
-let largeParts = 0
+let largeParts = 0,
+  previousCount = 0
 function rebuild() {
   gizmo.detach()
   craft.clear()
   aircraft = assemble(build.parts)
-  markRockets(aircraft, rocketChannels(build.parts))
   craft.add(aircraft, balance)
   craft.quaternion.identity()
   craft.position.setScalar(0)
@@ -598,7 +661,9 @@ function rebuild() {
   const bounds = new T.Box3().setFromObject(aircraft, true)
   craft.position.y = H + (build.parts.length ? -bounds.min.y : 1.5)
   const large = build.parts.filter((p) => p.id === 'balloon' || p.id === 'soarer').length
-  if (largeParts !== large) center()
+  if (largeParts !== large || (isSolo() && aircraft.children.length !== previousCount)) center()
+  previousCount = aircraft.children.length
+  $('#mount-choice').hidden = !isSolo()
   largeParts = large
   stats()
   select(selection)
@@ -638,6 +703,7 @@ function select(i) {
       '<div class="heading"><h3>' +
       label +
       (p.id === 'remote' ? ' #' + rocketChannels(build.parts).get(i) : '') +
+      (p.id === 'engine' ? ' E' + properties(build.parts).engines.get(i).number : '') +
       '</h3>' +
       btn('deselect', 'x', 'Deselect') +
       '</div><span class="cap">' +
@@ -648,8 +714,17 @@ function select(i) {
       (mode === 'translate' ? 'arrows' : 'rings') +
       ' or enter values. ' +
       burnerStatus +
-      (partNotes[p.id] || 'All parts are rigidly joined.') +
+      (partNotes[p.id] ||
+        (p.mount ? 'This part moves with its mount.' : 'All parts are rigidly joined.')) +
       '</p>'
+    if (isSolo()) {
+      $('.inputs').insertAdjacentHTML(
+        'afterend',
+        '<label class="mount-field">Mounted on<select id="mount">' + mountOptions + '</select></label>',
+      )
+      $('#mount').value = p.mount
+      $('#mount').onchange = (e) => remount(i, e.target.value)
+    }
     $('#deselect').onclick = () => select(-1)
     const move = mode === 'translate',
       values = move ? p.p : p.r
@@ -720,8 +795,25 @@ canvas.addEventListener(
 canvas.addEventListener('pointerup', (e) => {
   if (!click || flight || Math.hypot(click[0] - e.clientX, click[1] - e.clientY) > 5) return
   cast(e)
-  let part = ray.intersectObjects(aircraft.children, true).find((h) => h.object.visible)?.object
+  const hit = ray.intersectObjects(aircraft.children, true).find((h) => h.object.visible)
+  let part = hit?.object
   while (part && part.parent !== aircraft) part = part.parent
+  if (isSolo() && part === aircraft.children[0]) {
+    const local = part.worldToLocal(hit.point.clone())
+    const key =
+      hit.object.name === 'pilot-head'
+        ? 'head'
+        : mountsOnPilot[hit.object.name]
+          ? hit.object.name
+          : local.y < 0.04
+            ? 'belt'
+            : local.x > 0
+              ? 'chest'
+              : 'back'
+    $('#attach').value = key
+    select(-1)
+    return
+  }
   select(aircraft.children.indexOf(part))
 })
 function fold(hidden) {
@@ -731,7 +823,8 @@ function fold(hidden) {
 }
 $('#fold').onclick = () => fold(true)
 $('#expand').onclick = () => fold(false)
-$('#new').onclick = fresh
+$('#new').onclick = () => fresh()
+$('#solo').onclick = () => fresh(true)
 $('#name').onclick = () => rename(build)
 let previews = [],
   tab = 'All'
@@ -974,7 +1067,9 @@ $('#help').onclick = () => {
     `
 <p><b>1 · Choose a machine.</b> Add to your starting fuselage, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
-<p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. All parts act as one rigid body, even across gaps. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
+<p><b>Solo pilot.</b> Start with just the pilot. Click his body or choose Attach to before adding parts. Change Mounted on in the inspector to move a part. The equipment swings with his joints. Try a helmet parachute and press P.</p>
+<p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
+<p><b>Rotary engines.</b> Each has its own switch. Press E for the first or Shift + 1–9 for a numbered engine. Switching off saves fuel and lets its propeller coast. In a solo build, fit the engine and propeller on the same mount.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
 <p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the 300 m Eiffel Tower. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
 <p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
@@ -1129,20 +1224,22 @@ function launch() {
   flight.pilot = pilot ? volunteer(db.log[0]?.pilot) : null
   flight.film = !!db.film
   director = new FlightView(flight, flight.film, pilot)
-  setupControls(flight, fireRocket)
+  setupControls(flight, fireRocket, switchEngine)
   $('#hangar').disabled = true
   $('#hangar').title = 'Return to the workshop to change machines'
   $('#reel').hidden = !flight.film
   document.body.classList.toggle('showFilm', flight.film)
-  const quote = snapshot.parts.some((p) => p.id === 'rocket')
-    ? 'I’ve already lit the fuse!'
-    : snapshot.parts.some((p) => p.id === 'parasol')
-      ? 'And we’re ready for rain!'
-      : !flight.area
-        ? 'Wings would only add weight!'
-        : snapshot.parts.some((p) => p.id === 'crate')
-          ? 'I’ve packed for a long journey!'
-          : 'What could possibly go wrong?'
+  const quote = flight.rig
+    ? 'I’ve dispensed with the aeroplane!'
+    : snapshot.parts.some((p) => p.id === 'rocket')
+      ? 'I’ve already lit the fuse!'
+      : snapshot.parts.some((p) => p.id === 'parasol')
+        ? 'And we’re ready for rain!'
+        : !flight.area
+          ? 'Wings would only add weight!'
+          : snapshot.parts.some((p) => p.id === 'crate')
+            ? 'I’ve packed for a long journey!'
+            : 'What could possibly go wrong?'
   $('#credit').innerHTML =
     '<small>Introducing the intrepid</small>' + escape(flight.pilot || '') + '<em>“' + quote + '”</em>'
   $('#crew').textContent = flight.pilot || 'Uncrewed'
@@ -1193,6 +1290,7 @@ function follow() {
   for (let i = 0; i < f.design.parts.length; i++) {
     const p = f.design.parts[i]
     const mesh = aircraft.children[i]
+    if (p.mount) mesh.quaternion.copy(rotation(p))
     if (p.id === 'burner') {
       mesh.children[0].visible = !intro && !f.done && f.burnerOn && f.burners.has(i)
       mesh.children[0].scale.y = 0.93 + 0.09 * Math.sin(time * 23)
@@ -1201,15 +1299,6 @@ function follow() {
     if (p.id === 'flapper') {
       mesh.children[0].rotation.x = beatAngle(time)
       mesh.children[1].rotation.x = -beatAngle(time)
-    }
-    if (p.id === 'chute') {
-      const { silk, flow } = f.chutes.get(i)
-      silk.visible = f.inflation() > 0
-      if (silk.visible) {
-        const trail = flow.clone().negate().applyQuaternion(mesh.quaternion.clone().invert()).normalize()
-        silk.quaternion.setFromUnitVectors(new V(0, 1, 0), trail)
-        silk.scale.setScalar(f.inflation())
-      }
     }
     if (p.id === 'screw')
       aircraft.children[i].quaternion
@@ -1224,6 +1313,20 @@ function follow() {
       aircraft.children[i].quaternion
         .copy(rotation(p))
         .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), -1.06 - prop.display))
+  }
+  f.rig?.render(aircraft, director.blend)
+  // Orient silk after applying the limb pose, so it trails the local airflow.
+  for (const [i, { silk, flow }] of f.chutes) {
+    silk.visible = f.inflation() > 0
+    if (silk.visible) {
+      const trail = flow
+        .clone()
+        .negate()
+        .applyQuaternion(aircraft.children[i].quaternion.clone().invert())
+        .normalize()
+      silk.quaternion.setFromUnitVectors(new V(0, 1, 0), trail)
+      silk.scale.setScalar(f.inflation())
+    }
   }
   director.frame(camera, craft.position, view)
   // Keep improvised attachments from blocking the volunteer's portrait.
@@ -1279,7 +1382,7 @@ function land() {
   })
   save()
   env.markers(db.log)
-  if (f.landing.crash && director.head) director.head.parent.visible = false
+  if (f.landing.crash && director.head && !f.rig) director.head.parent.visible = false
   env.remember(db.log)
   $('#best').textContent = metres(best())
   $('#play').hidden = true
@@ -1309,6 +1412,10 @@ function land() {
   icons()
 }
 $('#launch').onclick = launch
+function switchEngine(number) {
+  if (!flight || dialog.open || paused || director.intro || !flight.toggleEngine(number)) return
+  updateControls(flight, false, paused)
+}
 function device(action) {
   if (!flight || dialog.open || paused || director.intro || flight.done) return
   if (action === 'burner') flight.toggleBurner()
@@ -1344,6 +1451,13 @@ window.addEventListener('keydown', (e) => {
   if (dialog.open || e.target.matches('input,select') || gizmo.dragging) return
   const k = e.key.toLowerCase()
   if (flight) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      if (k === 'e') switchEngine(1)
+      if (e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+        switchEngine(Number(e.code.slice(-1)))
+        return
+      }
+    }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (k === 'b' || k === 'p'))
       device(k === 'b' ? 'burner' : 'chute')
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && /^[1-9]$/.test(k)) fireRocket(Number(k))
@@ -1400,14 +1514,25 @@ function animate(now) {
   }
   if (flight && !paused && !flight.done) {
     director.advance(dt, speed)
-    if (flight.done) land()
+    if (flight.done) {
+      director.acc = 0
+      land()
+    }
     follow()
-  }
+  } else if (flight?.done && director.settle(dt)) follow()
   if (flight?.film && !paused) grain(now)
   sounds()
   env.update(camera, now / 1000, craft.position, director?.establishing)
   if (flight?.course === 'Paris') paris.update(camera, craft.position, flight, director.time, dt)
   renderer.render(scene, camera)
   positionLabels(camera, !!director?.intro || !!flight?.done)
+  const site = !flight && isSolo() && mountsOnPilot[build.parts[selection]?.mount || $('#attach').value]
+  const socket = $('#socket')
+  socket.hidden = !site
+  if (site) {
+    const point = aircraft.localToWorld(new V(...site.point)).project(camera)
+    socket.style.left = (1 + point.x) * 50 + '%'
+    socket.style.top = (1 - point.y) * 50 + '%'
+  }
 }
 requestAnimationFrame(animate)

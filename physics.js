@@ -1,4 +1,5 @@
 import { Vector3 as V, Matrix3, Quaternion, Euler } from 'three'
+import { PilotRig, bodySegments, soloCenter, soloMass } from './pilot.js'
 export const RAD = Math.PI / 180,
   H = 120,
   PARIS_HEIGHT = 300,
@@ -10,6 +11,7 @@ export const enginePowerAt = (time, capacity = ENGINE_SECONDS) =>
   Math.max(0, Math.min(1, capacity - time))
 // Dimensions are forward, up and span in metres. drag is equivalent flat plate area (m²).
 export const catalog = {
+  pilot: ['Solo pilot', soloMass, [0.6, 1.98, 1.55], [0, 0, 0], 'Frame'],
   fuselage: ['Fuselage', 84, [5.9, 0.88, 0.89], [0.18, 2, 2], 'Frame'],
   wing: ['Canvas wing', 36, [1.62, 0.15, 9.6], [0.12, 0, 0.08], 'Wings', 1],
   engine: ['Rotary engine', 64, [0.88, 1.04, 1.04], [0.23, 0.46, 0.46], 'Power'],
@@ -94,6 +96,7 @@ export const presets = [
   },
 ]
 export const mounts = {
+  pilot: part('pilot'),
   fuselage: body,
   wing: presets[0].parts[1],
   short: part('short', 0.2, 0.42, 0, 4),
@@ -135,6 +138,8 @@ presets.push({
   ],
 })
 export const partNotes = {
+  engine:
+    'Fit a propeller to its shaft. Use the matching switch in flight to stop and restart this engine.',
   tank: 'Adds 18 seconds of fuel shared by working engines and burners.',
   balloon:
     'Fit a burner beneath the opening. Hot air lifts the envelope, which slowly cools with the flame off.',
@@ -202,7 +207,7 @@ function alignBurners(parts) {
     let closest = 1.05,
       match
     parts.forEach((b, j) => {
-      if (b.id !== 'balloon' || pairs.has(j)) return
+      if (b.id !== 'balloon' || pairs.has(j) || b.mount !== p.mount) return
       const axis = Y.clone().applyQuaternion(rotation(b))
       const miss = aim.distanceTo(new V(...b.p))
       if (axis.dot(up) > 0.94 && miss < closest) {
@@ -233,7 +238,7 @@ export function properties(parts) {
   for (const p of parts) {
     const [, m, [c, , s], , , foil] = catalog[p.id]
     mass += m
-    com.addScaledVector(new V(...p.p), m)
+    com.addScaledVector(p.id === 'pilot' ? soloCenter : new V(...p.p), m)
     if (foil === 1) area += wingArea(p.id, c, s)
   }
   com.divideScalar(mass || 1)
@@ -248,6 +253,7 @@ export function properties(parts) {
     contacts = [],
     power = 0
   const drivenProps = new Map()
+  const engines = new Map()
   const channels = rocketChannels(parts)
   const pairs = alignBurners(parts)
   const burners = new Set(pairs.values())
@@ -257,6 +263,32 @@ export function properties(parts) {
     movingTips = []
   let tanks = 0
   for (const [index, p] of parts.entries()) {
+    if (p.id === 'pilot') {
+      for (const [link, segment] of bodySegments) {
+        const r = new V(...segment.center).sub(com)
+        const { mass, radius, drag } = segment
+        pointMass(r, mass)
+        for (const axis of [X, Y, Z]) {
+          pointMass(axis, (mass * radius ** 2) / 5)
+          for (const sign of [-1, 1]) {
+            const v = r.clone().addScaledVector(axis, sign * radius)
+            v.link = link
+            contacts.push(v)
+          }
+        }
+        if (link.endsWith('Boot') || link.endsWith('Hand')) {
+          const site = link.endsWith('Boot') ? [0.095, -1.04, 0.19] : [0.397, 0.24, 0.708]
+          if (link.startsWith('left')) site[2] *= -1
+          const v = new V(...site).sub(com)
+          v.link = link
+          contacts.push(v)
+        }
+        samples.push({ r, link, bodyDrag: drag })
+      }
+      continue
+    }
+    const sampleStart = samples.length,
+      contactStart = contacts.length
     const [, m, d, drag, , foil] = catalog[p.id],
       r = new V(...p.p).sub(com),
       q = rotation(p)
@@ -275,13 +307,14 @@ export function properties(parts) {
           )
         }
     } else if (p.id === 'balloon') {
-      envelopes.push({ r, axis: b, paired: pairs.has(index), rise: pairs.has(index) ? 55 : 0 })
+      envelopes.push({ index, r, axis: b, paired: pairs.has(index), rise: pairs.has(index) ? 55 : 0 })
     } else
       for (let i = 0; i < 8; i++) {
         const v = r.clone()
         ;[a, b, c].forEach((axis, j) => v.addScaledVector(axis, d[j] * (((i >> j) & 1) - 0.5)))
         if (p.id === 'floats') floats.add(v)
-        if (p.id === 'flapper') movingTips.push({ r, offset: v.sub(r), axis: a, side: i & 4 ? 1 : -1 })
+        if (p.id === 'flapper')
+          movingTips.push({ index, r, offset: v.sub(r), axis: a, side: i & 4 ? 1 : -1 })
         else {
           contacts.push(v)
         }
@@ -377,18 +410,27 @@ export function properties(parts) {
     if (p.id === 'screw') samples.push({ r, a: b, screw: true })
     if (p.id === 'parasol') samples.push({ r: r.clone().addScaledVector(b, 1), a: b, canopy: true })
     if (p.id === 'engine') {
+      const engine = { number: engines.size + 1, index, prop: -1, on: false }
+      engines.set(index, engine)
       const driven = parts.findIndex(
         (t, i) =>
           !drivenProps.has(i) &&
           t.id === 'prop' &&
+          t.mount === p.mount &&
           new V(...t.p).distanceTo(new V(...p.p).addScaledVector(a, 0.56)) < 0.45 &&
           X.clone().applyQuaternion(rotation(t)).dot(a) > 0.85,
       )
       if (driven !== -1) {
+        engine.prop = driven
+        engine.on = true
         drivenProps.set(driven, X.clone().applyQuaternion(rotation(parts[driven])))
-        samples.push({ r, a, engine: true })
+        samples.push({ r, a, engine })
         power++
       }
+    }
+    if (parts[0].id === 'pilot') {
+      for (let i = sampleStart; i < samples.length; i++) samples[i].index = index
+      for (let i = contactStart; i < contacts.length; i++) contacts[i].partIndex = index
     }
   }
   const consumers = power + burners.size
@@ -410,6 +452,7 @@ export function properties(parts) {
     movingTips,
     fuelCapacity: consumers ? ENGINE_SECONDS * (1 + tanks / consumers) : 0,
     channels,
+    engines,
     drivenProps,
   }
 }
@@ -444,6 +487,7 @@ export class Flight {
     this.thrust = 0
     if (this.envelopes.length) this.loads.Buoyancy = new V()
     this.distance = 0
+    if (parts[0]?.id === 'pilot') this.rig = new PilotRig(this, parts, catalog)
   }
   // The thermometer reports mean temperature above ambient for heated cells.
   get rise() {
@@ -455,6 +499,16 @@ export class Flight {
       0,
       (ENGINE_SECONDS * (this.consumers + this.tanks) - this.fuelTicks * DT) / this.consumers,
     )
+  }
+  toggleEngine(number) {
+    if (this.done || !this.fuelRemaining) return false
+    for (const engine of this.engines.values()) {
+      if (engine.number === number && engine.prop !== -1) {
+        engine.on = !engine.on
+        return true
+      }
+    }
+    return false
   }
   toggleBurner() {
     if (this.done || !this.burners.size || !this.fuelRemaining) return false
@@ -499,9 +553,11 @@ export class Flight {
     T.setScalar(0)
     this.thrust = 0
     loads.Thrust.setScalar(0)
+    this.rig?.resetLoads()
     const rho = 1.225 * Math.exp(-pos.y / 8500)
     const elapsed = time - this.time
-    const fuelRate = this.power + (this.burnerOn ? this.burners.size : 0)
+    let fuelRate = this.burnerOn ? this.burners.size : 0
+    for (const engine of this.engines.values()) if (engine.on) fuelRate++
     const remaining = this.fuelRemaining - (this.consumers ? (elapsed * fuelRate) / this.consumers : 0)
     // Heat retained by each open envelope, with faster spillage when tilted.
     if (this.envelopes.length) {
@@ -517,6 +573,7 @@ export class Flight {
         f.copy(up).multiplyScalar(buoyancy)
         F.add(f)
         T.add(tmp.crossVectors(r, f))
+        if (this.rig) this.rig.load(this.rig.joints[this.rig.partLinks[cell.index]], r, f)
         loads.Buoyancy.y += buoyancy
       }
     }
@@ -532,8 +589,11 @@ export class Flight {
           time < 16 ? -0.39 * s.hinge.side * 2.5 * Math.PI * Math.cos(2.5 * Math.PI * time) : 0
         v.crossVectors(w, r).add(v0).addScaledVector(tmp.crossVectors(a, arm), rate)
       } else v.crossVectors(w, r).add(v0)
+      if (this.rig) this.rig.addMotion(s.joint, r, v)
       f.setScalar(0)
-      if (s.drag) {
+      if (s.bodyDrag) {
+        f.copy(v).multiplyScalar(-0.5 * rho * s.bodyDrag * v.length())
+      } else if (s.drag) {
         s.axes.forEach((u, i) => {
           const speed = u.dot(v)
           f.addScaledVector(u, -0.5 * rho * s.drag[i] * speed * Math.abs(speed))
@@ -564,6 +624,7 @@ export class Flight {
         f.copy(a).multiplyScalar(thrust)
         loads.Thrust.add(f)
       } else if (s.engine) {
+        if (!s.engine.on) continue
         // 32 kW shaft, static thrust limit and a common auxiliary fuel supply.
         const thrust = (2250 / Math.hypot(1, Math.max(0, a.dot(v)) / 10)) * enginePowerAt(0, remaining)
         this.thrust += thrust
@@ -591,6 +652,7 @@ export class Flight {
       }
       F.add(f)
       T.add(tmp.crossVectors(r, f))
+      if (s.joint) this.rig.load(s.joint, r, f)
     }
     F.applyQuaternion(q)
     loads.Thrust.applyQuaternion(q)
@@ -613,11 +675,15 @@ export class Flight {
     const midQ = q.clone()
     rotate(midQ, w, DT / 2)
     const { dv, dw, fuelRate } = this.derivatives(midQ, midV, midW, this.time + DT / 2)
+    this.rig?.advance(DT, midQ)
     for (const cell of this.envelopes) {
       if (cell.paired) cell.rise = Math.min(maxRise, Math.max(0, cell.rise + cell.rate * DT))
     }
     this.fuelTicks += fuelRate
-    if (!this.fuelRemaining) this.burnerOn = false
+    if (!this.fuelRemaining) {
+      this.burnerOn = false
+      for (const engine of this.engines.values()) engine.on = false
+    }
     pos.addScaledVector(midV, DT)
     this.time = ++this.ticks * DT
     rotate(q, midW, DT)
@@ -627,6 +693,29 @@ export class Flight {
     if (this.thrust && !this.fuelRemaining) this.derivatives(q, vel, w, this.time)
     this.distance = Math.hypot(pos.x, pos.z)
     const up = Y.clone().applyQuaternion(q.clone().invert())
+    const { low, contact } = this.lowestPoint(up)
+    if (pos.y + low <= 0) {
+      pos.y = -low
+      this.done = true
+      const local = vel.clone().applyQuaternion(q.clone().invert()).add(new V().crossVectors(w, contact))
+      if (this.rig) this.rig.addMotion(this.rig.points.get(contact)?.joint, contact, local)
+      this.landing = judgeLanding(local, up, w)
+      if (
+        this.course === 'Ocean' &&
+        this.floats.has(contact) &&
+        up.y > 0.94 &&
+        Math.abs(local.z) < 4 &&
+        local.x >= -2 &&
+        local.x <= 36 &&
+        w.length() < 1.5 &&
+        this.landing.sink < 8
+      ) {
+        this.landing.crash = false
+        this.landing.label = this.landing.sink < 4 ? 'Smooth splashdown' : 'Rough splashdown'
+      }
+    }
+  }
+  lowestPoint(up) {
     let low = Infinity
     let contact
     for (const p of this.contacts)
@@ -655,25 +744,7 @@ export class Flight {
         }
       }
     }
-    if (pos.y + low <= 0) {
-      pos.y = -low
-      this.done = true
-      const local = vel.clone().applyQuaternion(q.clone().invert()).add(new V().crossVectors(w, contact))
-      this.landing = judgeLanding(local, up, w)
-      if (
-        this.course === 'Ocean' &&
-        this.floats.has(contact) &&
-        up.y > 0.94 &&
-        Math.abs(local.z) < 4 &&
-        local.x >= -2 &&
-        local.x <= 36 &&
-        w.length() < 1.5 &&
-        this.landing.sink < 8
-      ) {
-        this.landing.crash = false
-        this.landing.label = this.landing.sink < 4 ? 'Smooth splashdown' : 'Rough splashdown'
-      }
-    }
+    return { low, contact }
   }
 }
 
