@@ -1,10 +1,23 @@
 import './style.css'
+import {
+  angles,
+  duplicateParts,
+  groupParts,
+  members,
+  moveStep,
+  placeGroup,
+  turnStep,
+  ungroup,
+} from './groups.js'
 import { share as shareDialog, importBuild as importDialog } from './sharing.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import {
   createIcons,
+  Group,
+  Ungroup,
+  FlipHorizontal2,
   Share2,
   ClipboardPaste,
   Download,
@@ -73,6 +86,9 @@ const $ = (q) => document.querySelector(q),
 const icons = () =>
   createIcons({
     icons: {
+      Group,
+      Ungroup,
+      FlipHorizontal2,
       Share2,
       ClipboardPaste,
       Download,
@@ -183,6 +199,7 @@ const best = () => db.log.reduce((b, f) => Math.max(b, f.distance), 0)
 const starter = () => ({ id: null, name: 'Daredevil ' + (db.count + 1), parts: [copy(mounts.pilot)] })
 let build = copy(lookup(db.current)) ?? starter(),
   selection = -1,
+  picking = null,
   undo = [],
   redo = [],
   mode = 'translate'
@@ -203,8 +220,8 @@ const gizmo = new TransformControls(camera, canvas),
   orbit = new OrbitControls(camera, canvas)
 scene.add(gizmo.getHelper())
 gizmo.setSize(0.79)
-gizmo.setTranslationSnap(0.05)
-gizmo.setRotationSnap(RAD * 2.5)
+gizmo.setTranslationSnap(moveStep)
+gizmo.setRotationSnap(RAD * turnStep)
 orbit.enablePan = false
 orbit.maxPolarAngle = Math.PI * 0.497
 orbit.minDistance = 3
@@ -533,7 +550,11 @@ function remount(index, key) {
     const p = build.parts[index]
     const prop = properties(build.parts).engines.get(index)?.prop
     snapToPilot(p, key)
-    if (prop >= 0) attachPropeller(build.parts[prop], p)
+    if (p.group) {
+      const ids = members(build.parts, index)
+      for (const i of ids) build.parts[i].mount = key
+      placeGroup(build.parts, ids)
+    } else if (prop >= 0 && !build.parts[prop].group) attachPropeller(build.parts[prop], p)
   })
 }
 function addPart(id, pos) {
@@ -584,16 +605,15 @@ function addPart(id, pos) {
 function remove() {
   if (selection >= 0)
     edit(() => {
-      build.parts.splice(selection, 1)
+      const remove = new Set(members(build.parts, selection))
+      build.parts = build.parts.filter((_, i) => !remove.has(i))
       selection = -1
     })
 }
-function duplicate() {
+function duplicate(mirror = false) {
   if (selection >= 0)
     edit(() => {
-      const p = copy(build.parts[selection])
-      p.p[1] += 0.55
-      selection = build.parts.push(p) - 1
+      selection = duplicateParts(build.parts, selection, mirror)
     })
 }
 const toolList = [
@@ -602,7 +622,7 @@ const toolList = [
   null,
   ['translate', 'move-3d', 'Move (G)', () => tool('translate')],
   ['rotate', 'rotate-3d', 'Rotate (R)', () => tool('rotate')],
-  ['copy', 'copy', 'Duplicate (D)', duplicate],
+  ['copy', 'copy', 'Duplicate (D)', () => duplicate()],
   ['remove', 'trash-2', 'Remove (Delete)', remove],
   null,
   [
@@ -681,8 +701,62 @@ function rebuild() {
   stats()
   select(selection)
 }
-function select(i) {
+function startPicking() {
+  if (selection >= 0) select(selection, new Set(members(build.parts, selection)))
+}
+function toggleMember(i) {
+  if (i < 0 || build.parts[i].id === 'pilot') return
+  const ids = members(build.parts, i)
+  if (ids[0] === selection) return
+  const chosen = picking ?? new Set(members(build.parts, selection))
+  const remove = chosen.has(i)
+  for (const j of ids)
+    if (remove) chosen.delete(j)
+    else chosen.add(j)
+  const scroll = $('#choices')?.scrollTop || 0
+  select(selection, chosen)
+  $('#choices').scrollTop = scroll
+}
+function groupPicker(locked, el) {
+  const pivot = build.parts[selection]
+  el.innerHTML =
+    '<div class="heading"><h3>Group parts</h3>' +
+    btn('deselect', 'x', 'Cancel grouping') +
+    '</div><div class="pivot-label">Pivot · ' +
+    catalog[pivot.id][0] +
+    '</div>' +
+    '<div class="note">Pick parts here or on the model.</div><div id="choices"></div>' +
+    '<button class="primary" id="join">Group ' +
+    picking.size +
+    ' parts</button>'
+  $('#deselect').onclick = () => select(selection)
+  const choices = $('#choices')
+  build.parts.forEach((p, i) => {
+    if (p.id === 'pilot' || locked.includes(i) || p.local) return
+    const row = document.createElement('button')
+    row.setAttribute('aria-pressed', picking.has(i))
+    row.innerHTML =
+      '<span>' +
+      (picking.has(i) ? '✓' : '+') +
+      '</span><div>' +
+      catalog[p.id][0] +
+      (p.group ? ' × ' + members(build.parts, i).length : '') +
+      '<small>' +
+      (p.mount ? mountsOnPilot[p.mount].label + ' · ' : '') +
+      p.p.map((n) => +n.toFixed(2)).join(' / ') +
+      '</small></div>'
+    row.onclick = () => toggleMember(i)
+    choices.append(row)
+  })
+  if (!choices.childElementCount) choices.textContent = 'Add another part first.'
+  $('#join').disabled = picking.size <= locked.length
+  $('#join').onclick = () => edit(() => groupParts(build.parts, [...picking]))
+}
+function select(index, selected = null) {
+  const ids = members(build.parts, index)
+  const i = ids[0] ?? -1
   selection = i
+  picking = selected
   gizmo.detach()
   aircraft.children.forEach((m) => (m.material = normal(m)))
   function normal(m) {
@@ -690,21 +764,29 @@ function select(i) {
   }
   const p = build.parts[i],
     el = $('#inspector')
-  $('#copy').disabled = $('#remove').disabled = !p
+  $('#copy').disabled = $('#remove').disabled = !p || !!picking
   $('#translate').classList.toggle('active', mode === 'translate')
   $('#rotate').classList.toggle('active', mode === 'rotate')
   el.hidden = !p
+  if (!p) el.replaceChildren()
   $('#stats').hidden = !!p
   if (p) {
-    const m = aircraft.children[i]
-    m.userData.normal = m.material
-    if (!m.userData.highlight) {
-      m.userData.highlight = m.material.clone()
-      m.userData.highlight.emissive.setHex(0x674000)
+    for (const j of picking || ids) {
+      const m = aircraft.children[j]
+      m.userData.normal = m.material
+      if (!m.userData.highlight) {
+        m.userData.highlight = m.material.clone()
+      }
+      m.material = m.userData.highlight
+      m.material.emissive.setHex(j === i ? 0x674000 : 0x126468)
     }
-    m.material = m.userData.highlight
+    if (picking) {
+      groupPicker(ids, el)
+      icons()
+      return
+    }
     gizmo.setMode(mode)
-    gizmo.attach(m)
+    gizmo.attach(aircraft.children[i])
     const [label, mass] = catalog[p.id]
     const burnerStatus =
       p.id === 'burner'
@@ -720,22 +802,54 @@ function select(i) {
       '</h3>' +
       btn('deselect', 'x', 'Deselect') +
       '</div><span class="cap">' +
-      mass +
-      ' kg · ' +
-      (mode === 'translate' ? 'Position (m)' : 'Rotation (°)') +
+      (p.group
+        ? 'Pivot · ' +
+          ids.length +
+          ' parts · ' +
+          ids.reduce((sum, k) => sum + catalog[build.parts[k].id][1], 0)
+        : mass) +
+      ' kg' +
+      (p.group ? '' : mode === 'translate' ? ' · Position (m)' : ' · Rotation (°)') +
       '</span><div class="inputs"></div><p>Drag the ' +
       (mode === 'translate' ? 'arrows' : 'rings') +
       ' or enter values. ' +
       burnerStatus +
-      (partNotes[p.id] ||
-        (p.mount ? 'This part moves with its mount.' : 'All parts are rigidly joined.')) +
+      (p.group
+        ? 'The gold part is the pivot. Ungroup to edit parts separately.'
+        : partNotes[p.id] ||
+          (p.mount ? 'This part moves with its mount.' : 'All parts are rigidly joined.')) +
       '</p>'
+    $('.inputs').insertAdjacentHTML(
+      'afterend',
+      '<div class="assembly-actions">' +
+        (p.group
+          ? '<button class="secondary" id="ungroup" title="Ungroup (Ctrl+Shift+G)">' +
+            icon('ungroup') +
+            'Ungroup</button>'
+          : '<button class="secondary" id="group" title="Choose parts to group (Ctrl+G)">' +
+            icon('group') +
+            'Group…</button>') +
+        '<button class="secondary" id="mirror" title="Duplicate on the opposite side (Shift+D)">' +
+        icon('flip-horizontal-2') +
+        'Mirror</button></div>',
+    )
+    if (p.group) $('#ungroup').onclick = () => edit(() => ungroup(build.parts, ids))
+    else $('#group').onclick = () => startPicking()
+    $('#mirror').onclick = () => duplicate(true)
     if (isSolo()) {
       $('.inputs').insertAdjacentHTML(
         'afterend',
-        '<label class="mount-field">Mounted on<select id="mount">' + mountOptions + '</select></label>',
+        '<label class="mount-field">' +
+          (p.group ? 'Group mount' : 'Mounted on') +
+          '<select id="mount">' +
+          mountOptions +
+          '</select></label>',
       )
       $('#mount').value = p.mount
+      if (ids.some((k) => build.parts[k].mount !== p.mount)) {
+        $('#mount').insertAdjacentHTML('afterbegin', '<option disabled value="">Mixed</option>')
+        $('#mount').value = ''
+      }
       $('#mount').onchange = (e) => remount(i, e.target.value)
     }
     $('#deselect').onclick = () => select(-1)
@@ -746,7 +860,7 @@ function select(i) {
       label.innerHTML =
         (move ? ['X', 'Y', 'Z'] : ['Roll', 'Yaw', 'Pitch'])[j] +
         '<input type="number" step="' +
-        (move ? 0.05 : 1) +
+        (move ? moveStep : p.group ? turnStep : 1) +
         '" value="' +
         +v.toFixed(3) +
         '">'
@@ -758,7 +872,10 @@ function select(i) {
           input.value = v
           return
         }
-        edit(() => (values[j] = T.MathUtils.clamp(n, -limit, limit)))
+        edit(() => {
+          values[j] = T.MathUtils.clamp(n, -limit, limit)
+          if (p.group) placeGroup(build.parts, ids)
+        })
       }
       $('.inputs').append(label)
     })
@@ -766,13 +883,8 @@ function select(i) {
   icons()
 }
 let before
-gizmo.addEventListener('dragging-changed', (e) => {
-  orbit.enabled = !e.value
-  if (e.value) {
-    before = copy(build.parts)
-    return
-  }
-  if (!before || selection < 0) return
+// Keep the preview and the saved transforms on the same grid while dragging.
+function dragPose() {
   const p = build.parts[selection],
     obj = gizmo.object
   if (mode === 'translate')
@@ -780,12 +892,32 @@ gizmo.addEventListener('dragging-changed', (e) => {
   else {
     const q = obj.quaternion.clone()
     if (p.id === 'prop') q.multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), 1.06))
-    p.r = new T.Euler()
-      .setFromQuaternion(q, 'YXZ')
-      .toArray()
-      .slice(0, 3)
-      .map((n) => +(n / RAD).toFixed(3))
+    p.r = angles(q).map((n) => +n.toFixed(3))
   }
+  if (!p.group) return
+  const ids = members(build.parts, selection)
+  placeGroup(build.parts, ids)
+  for (const i of ids) {
+    const part = build.parts[i],
+      mesh = aircraft.children[i]
+    mesh.position.fromArray(part.p)
+    mesh.quaternion.copy(rotation(part))
+    if (part.id === 'prop') mesh.rotateX(-1.06)
+  }
+  const values = mode === 'translate' ? p.p : p.r
+  all('.inputs input').forEach((el, j) => (el.value = values[j]))
+}
+gizmo.addEventListener('objectChange', () => {
+  if (before && build.parts[selection]?.group) dragPose()
+})
+gizmo.addEventListener('dragging-changed', (e) => {
+  orbit.enabled = !e.value
+  if (e.value) {
+    before = copy(build.parts)
+    return
+  }
+  if (!before || selection < 0) return
+  if (!build.parts[selection].group) dragPose()
   if (JSON.stringify(before) !== JSON.stringify(build.parts)) {
     undo.push(before)
     redo = []
@@ -805,12 +937,27 @@ canvas.addEventListener(
   'pointerdown',
   (e) => (click = gizmo.dragging || e.button !== 0 ? null : [e.clientX, e.clientY]),
 )
+// Shift-picking must reach a part even if it sits behind a transform handle.
+canvas.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (flight || e.button !== 0 || !e.shiftKey || selection < 0 || gizmo.dragging) return
+    e.stopImmediatePropagation()
+    click = [e.clientX, e.clientY]
+    if (!picking) startPicking()
+  },
+  true,
+)
 canvas.addEventListener('pointerup', (e) => {
   if (!click || flight || Math.hypot(click[0] - e.clientX, click[1] - e.clientY) > 5) return
   cast(e)
   const hit = ray.intersectObjects(aircraft.children, true).find((h) => h.object.visible)
   let part = hit?.object
   while (part && part.parent !== aircraft) part = part.parent
+  if (picking || (e.shiftKey && selection >= 0)) {
+    toggleMember(aircraft.children.indexOf(part))
+    return
+  }
   if (isSolo() && part === aircraft.children[0]) {
     const local = part.worldToLocal(hit.point.clone())
     const key =
@@ -1108,6 +1255,8 @@ $('#help').onclick = () => {
 <p><b>1 · Choose a machine.</b> Equip your solo pilot, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
 <p><b>Trade designs.</b> Use Share beside the name to download a picture or copy a code or link. Choose Import code beside New build to paste a friend’s design. Find it in Hangar → Imported.</p>
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
+<p><b>Group parts.</b> Select the pivot first, choose Group and pick more parts on the model or in the list. Shift-click also adds parts. Confirm with Group. The gold pivot moves the whole group on a 0.05 m and 2.5° grid. Ungroup keeps the snapped positions.</p>
+<p><b>Mirror.</b> Press Shift+D or choose Mirror to duplicate a part or group across the centerline. This reverses Z, roll and yaw and swaps left and right body mounts. Centered parts can overlap their copies.</p>
 <p><b>Solo pilot.</b> Start with just the pilot. Click his body or choose Attach to before adding parts. Change Mounted on in the inspector to move a part. The equipment swings with his joints. Try a helmet parachute and press P.</p>
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
 <p><b>Rotary engines.</b> Each has its own switch. Press E for the first or Shift + 1–9 for a numbered engine. Switching off saves fuel and lets its propeller coast. In a solo build, fit the engine and propeller on the same mount.</p>
@@ -1510,23 +1659,33 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.ctrlKey || e.metaKey) {
+    if (k === 'g') {
+      e.preventDefault()
+      if (e.shiftKey) $('#ungroup')?.click()
+      else if (picking) $('#join').click()
+      else startPicking()
+    }
     if (k === 'z' || k === 'y') {
       e.preventDefault()
       $(k === 'y' || e.shiftKey ? '#redo' : '#undo').click()
     }
     return
   }
-  if (k === 'escape') select(-1)
+  if (k === 'escape') select(picking ? selection : -1)
+  if (k === 'enter' && picking && !e.target.matches('button')) {
+    e.preventDefault()
+    $('#join').click()
+  }
   const id = {
     g: 'translate',
     r: 'rotate',
-    d: 'copy',
+    d: e.shiftKey ? 'mirror' : 'copy',
     delete: 'remove',
     backspace: 'remove',
     f: 'focus',
     m: 'mass',
   }[k]
-  if (id) $('#' + id).click()
+  if (id) $('#' + id)?.click()
 })
 env.markers(db.log)
 env.remember(db.log)

@@ -8,6 +8,14 @@ Use a desktop browser with WebGL 2 enabled. To play offline, open the downloaded
 
 Your first session opens in Paris with a solo pilot. He becomes a saved design when you edit, name or launch him. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
 
+## Group and mirror parts
+
+Select the part you want to use as the pivot. Choose **Group…** in the inspector, then click more parts on the model or in the list. The list includes coordinates so you can pick parts hidden by others. You can also Shift-click additional parts. Confirm with **Group** or press Enter. The gold part is the pivot and the other members are teal.
+
+Click any member to select the whole group. Moving, rotating, duplicating and deleting affect the entire group. Groups snap to 0.05 m and 2.5°. The editor keeps precise offsets from the pivot to prevent rounding drift. The model and flight simulation use the snapped values. **Ungroup** keeps those values and discards the offsets. Saves and shared codes preserve groups. A group is a workshop selection, so equipment attached to different limbs still moves with those limbs during flight.
+
+**Mirror** creates an independent copy across the aircraft’s centerline. For example, group an engine with its propeller, set the engine to Z = 1.5 m and yaw = −35°, then mirror it. The second engine appears at Z = −1.5 m with yaw = +35° and its propeller follows. Mirroring also reverses roll and swaps left and right body mounts. X, Y and pitch stay the same. Parts centered at Z = 0 may overlap their copies.
+
 ## Share a contraption
 
 Choose **Share** beside the name or use the share icon in the Hangar. Save a PNG postcard, copy a link or copy a build code. Friends can scan the QR code on the picture or open the link to review your design. For very large builds, the picture says **Scan to play** and opens the game. Send the code separately in that case.
@@ -77,6 +85,9 @@ Choose Oddities in the Parts filter to find the eight experiments.
 |---|---|
 | Drag background, scroll or pinch | Orbit and zoom |
 | G / R | Move or rotate the selected part |
+| Shift-click | Add or remove a part from the proposed group |
+| Ctrl+G / Ctrl+Shift+G | Start or confirm grouping / ungroup |
+| Shift+D | Duplicate a mirrored part or group |
 | D / Delete | Duplicate or remove |
 | M / F | Show balance and propulsion status or reset camera |
 | Ctrl+Z / Ctrl+Y | Undo or redo |

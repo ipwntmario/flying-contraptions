@@ -842,6 +842,61 @@ option {
 }
 #inspector {
   width: 220px;
+  max-height: calc(100dvh - var(--bar) - 210px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.assembly-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 11px;
+}
+.assembly-actions button {
+  flex: 1;
+  font-size: 13px;
+  padding: 8px 3px;
+  gap: 5px;
+}
+.assembly-actions svg.lucide {
+  width: 16px;
+  height: 16px;
+  color: var(--gold);
+}
+.pivot-label {
+  color: var(--gold);
+  margin: 5px 0;
+}
+#choices {
+  margin: 10px 0;
+  max-height: min(29vh, 270px);
+  overflow: auto;
+  scrollbar-width: thin;
+  font-size: 14px;
+}
+#choices button {
+  width: 100%;
+  justify-content: start;
+  padding: 6px;
+  text-align: left;
+  white-space: normal;
+  font-size: 14px;
+}
+#choices span {
+  font-size: 18px;
+  width: 16px;
+}
+#choices small {
+  display: block;
+  color: var(--mute);
+  margin-top: 2px;
+}
+#choices [aria-pressed='true'] {
+  color: #91eee4;
+  background: #277b805e;
+}
+#join {
+  width: 100%;
+  margin-bottom: 4px;
 }
 #inspector .heading {
   margin-bottom: 9px;
@@ -1676,6 +1731,7 @@ td svg.lucide {
   }
   #inspector {
     top: calc(var(--bar) + 55px);
+    max-height: calc(100dvh - var(--bar) - 350px);
   }
   #inspector p {
     display: none;
