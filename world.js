@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Kit, PI, V } from './models.js'
 import { H } from './physics.js'
+import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
 export function world(scene) {
   let seed = 7251
@@ -125,9 +126,9 @@ export function world(scene) {
   vapor.position.y = -1
   vapor.rotation.y = 0.36
   back.add(vapor)
-  function pine(k, x, y, z, h) {
+  function pine(k, x, y, z, h, shade = random()) {
     k.rod(0x55341d, [x, y, z], [x, y + h * 0.72, z], 0.043 * h, 0.021 * h, 6)
-    const f = random() > 0.6 ? [0x204c46, 0x2a6450, 0x41815c] : [0x173e3b, 0x245949, 0x2d7158]
+    const f = shade > 0.6 ? [0x204c46, 0x2a6450, 0x41815c] : [0x173e3b, 0x245949, 0x2d7158]
     for (let j = 0; j < 3; j++)
       k.rod(
         f[j],
@@ -138,6 +139,8 @@ export function world(scene) {
         7,
       )
   }
+  const summit = H - 1.18,
+    forest = []
   function cliff(k, x, z, r, h, trees, near = false) {
     const n = near ? 66 : 26
     for (let i = 0; i < n; i++) {
@@ -148,16 +151,22 @@ export function world(scene) {
       const p = (t, rr, hh) => [x + rr * Math.cos(t), hh, z + rr * Math.sin(t)]
       const col = pick([0x616268, 0x77736c, 0x615c58, 0x898279, 0x716c67])
       const grass = pick([0x809748, 0x97ab52, 0xa1ae55])
-      k.tri(grass, p(b, R, height), p(a, R, height), [x, h, z])
+      if (near) {
+        const edge = r * 0.9
+        k.tri(0x91a54c, p(b, edge, h), p(a, edge, h), [x, h, z])
+        k.quad(grass, p(a, edge, h), p(b, edge, h), p(b, R, height - 0.34), p(a, R, height - 0.34))
+      } else k.tri(grass, p(b, R, height), p(a, R, height), [x, h, z])
+      const rim = near ? height - 0.34 : height
       const base = R + r * 0.23
       for (let [s, t] of [
         [a, b],
         [a, a],
         [b, b],
       ]) {
-        const R2 = s === t ? r * 0.73 : R
-        k.quad(0x718839, p(s, R, height), p(t, R2, height), p(t, R2, height - 2), p(s, R, height - 2))
-        k.quad(col, p(s, R, height - 2), p(t, R2, height - 2), p(t, R2 * 1.23, -4), p(s, base, -4))
+        const R2 = s === t ? r * (near ? 0.9 : 0.73) : R
+        if (near && s === t) k.tri(grass, p(s, R, rim), p(s, R2, h), p(s, R2, rim))
+        k.quad(0x718839, p(s, R, rim), p(t, R2, rim), p(t, R2, rim - 2), p(s, R, rim - 2))
+        k.quad(col, p(s, R, rim - 2), p(t, R2, rim - 2), p(t, R2 * 1.23, -4), p(s, base, -4))
       }
       if (!near) foam.ball(0xb2e1d4, p(a, base, 0), [r * 0.24, 0.8, r * 0.22], 0)
     }
@@ -166,8 +175,9 @@ export function world(scene) {
         rr = r * 0.89 * Math.sqrt(random())
       const tx = x + rr * Math.cos(a),
         tz = z + rr * Math.sin(a)
-      if (near && (tx > -16 || (tz < 0 && tx > tz * 1.15 - 13))) continue
-      pine(k, tx, h - 2, tz, near ? 3 + random() * 9 : 6 + random() * 14)
+      if (near) {
+        if (tx < -17) forest.push({ x: tx, z: tz, h: 3 + random() * 7, shade: random() })
+      } else pine(k, tx, h - 2, tz, 6 + random() * 14)
     }
   }
   const cliffs = new Kit(),
@@ -180,7 +190,7 @@ export function world(scene) {
   cliff(cliffs, -321, -193, 70, 58, 82)
   cliff(cliffs, -49, -221, 37, 53, 55)
   const bluff = new Kit()
-  cliff(bluff, -51, 0, 47, H - 9, 240, true)
+  cliff(bluff, -51, 0, 47, summit, 240, true)
   const base = bluff.mesh(landMat)
   base.castShadow = false
   scene.add(base)
@@ -313,7 +323,6 @@ export function world(scene) {
     const lost = log.filter((f) => f.crash && f.pilot)
     if (lost.length === graveCount) return
     graveCount = lost.length
-    if (!graveCount) return
     memorial.traverse((m) => {
       m.geometry?.dispose()
       if (m.material?.map) {
@@ -322,59 +331,16 @@ export function world(scene) {
       }
     })
     memorial.clear()
-    const hill = new Kit()
-    const rows = Math.ceil(graveCount / 9)
-    const top = H + 1.48
-    hill.rod(0x797264, [-16, 110, -11], [-16, top - 1.58, -11], 10.9, 8.6, 20)
-    hill.rod(0x728139, [-16, top - 1.58, -11], [-16, top, -11], 8.6, 6.6, 20)
-    hill.rod(0x99a549, [-16, top, -11], [-16, top + 0.18, -11], 6.6, 6.35, 20)
-    const h = top + 0.18
-    for (let i = 0; i < 36; i++) {
-      const a = (i * tau) / 36,
-        x = -16 + Math.cos(a) * 6.9,
-        z = -11 + Math.sin(a) * 6.9
-      hill.ball(i % 3 === 0 ? 0x7b973f : 0x9daa4c, [x, top - 0.66, z], [1.19, 0.74, 1.25], 0)
-      if (i === 0 || i === 1 || i === 18 || i === 16 || i === 13) pine(hill, x, top - 1, z, 4 + (i % 4))
-      if (i % 2 === 0) {
-        hill.rod(0x644020, [x, top - 0.49, z], [x, top + 0.49, z], 0.067)
-        const b = a + tau / 18
-        hill.rod(
-          0x986236,
-          [x, top + 0.33, z],
-          [-16 + Math.cos(b) * 6.9, top + 0.33, -11 + Math.sin(b) * 6.9],
-          0.063,
-        )
-      }
-      for (let j = 0; j < 4; j++) {
-        const r = 4.9 + (j + (i % 2)) * 0.239
-        hill.ball(
-          j % 2 ? 0xffce42 : 0xfff1ce,
-          [-16 + Math.cos(a + 0.03 * j) * r, h + 0.036, -11 + Math.sin(a + 0.03 * j) * r],
-          [0.076, 0.076, 0.076],
-          0,
-        )
-      }
+    const plots = cemetery(lost),
+      hill = new Kit()
+    for (const tree of forest) {
+      if (clearForTree(plots, tree)) pine(hill, tree.x, summit - 0.08, tree.z, tree.h, tree.shade)
     }
-    for (let row = 1; row < rows; row++)
-      hill.box(0x8c9a40, [-16 - row * 2.5, h - 2, -11 - row * 1.45], [13, 4, 13])
-    lost.forEach((_, i) => {
-      const n = i % 9,
-        r = Math.floor(i / 9),
-        offset = n === 0 ? 0 : Math.ceil(n / 2) * (n % 2 ? 1 : -1)
-      const x = -16 + offset * 0.76 - r * 2.5,
-        z = -11 - offset * 0.94 - r * 1.45
-      hill.box(0x786345, [x + 0.4, h + 0.045, z + 0.27], [0.96, 0.09, 0.62], [0, 0.73, 0])
-      hill.box(0xc9c4ac, [x, h + 0.69, z], [0.21, 1.39, 0.21])
-      hill.box(0xe7dbb6, [x, h + 1, z], [0.92, 0.195, 0.19], [0, 0.83, 0])
-      for (let j = 0; j < 4; j++)
-        hill.ball(
-          j % 2 ? 0xf7c64a : 0xfff1ce,
-          [x + 0.35 + 0.11 * j, h + 0.15, z + 0.13],
-          [0.081, 0.092, 0.073],
-          0,
-        )
-    })
-    memorial.add(hill.mesh())
+    monuments(hill, plots, summit)
+    const grove = hill.mesh(landMat)
+    grove.castShadow = false
+    memorial.add(grove)
+    if (!graveCount) return
     const timber = new Kit()
     for (const x of [-1.13, 1.13]) timber.box(0x653919, [x, 1.36, 0], [0.13, 2.72, 0.12])
     timber.box(0x6b3720, [0, 2.76, 0], [3.32, 1, 0.16])

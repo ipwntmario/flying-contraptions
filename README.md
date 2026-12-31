@@ -38,7 +38,7 @@ In Paris the workshop and memorial hill overlook the city. Launch transfers your
 
 Film presents a sepia newsreel with an original ragtime piano score. A fuselage supplies the pilot, whose mass is included in the fuselage specification. Each crewed attempt gets a randomly named volunteer and opens in film mode with a short portrait before the clock starts. Without a fuselage, the machine flies uncrewed. The newsreel pans from a series of stationary cameras, cutting to another position after roughly 65 m. Sound mutes both the piano and the regular flight effects. Pause stops the film and music together.
 
-Hangar is locked during flight. Workshop returns to editing and ends an unfinished attempt without logging a distance. The Flight Log records the machine as launched, the pilot, location, outcome and distance. Each crewed crash adds a grave behind the launch deck and changes the sign to commemorate the latest pilot.
+Hangar is locked during flight. Workshop returns to editing and ends an unfinished attempt without logging a distance. The Flight Log records the machine as launched, the pilot, location, outcome and distance. Each crewed crash updates the sign on the deck and adds a burial on the hilltop, clearing nearby pines as the cemetery grows. After 100 graves, each new plot has an 18% chance of becoming a mausoleum if space permits. The first casket goes in immediately and the next five fill the remaining shelves. The flight log preserves the layout across reloads. Zoom out and orbit the platform to see the cemetery.
 
 ## Fuel and remote rockets
 
