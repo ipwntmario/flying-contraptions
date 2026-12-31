@@ -8,6 +8,11 @@
   </head>
   <body>
     <canvas id="view" aria-label="3D workshop and flight view"></canvas>
+    <div id="reel" hidden>
+      <canvas id="grain"></canvas>
+      <div id="credit"></div>
+    </div>
+    <audio id="piano" loop preload="none"></audio>
     <header>
       <div class="brand">
         <svg width="65" height="42" viewBox="0 0 84 48" fill="currentColor" aria-hidden="true">
@@ -49,6 +54,7 @@
           ><i data-lucide="list-filter"></i
           ><select id="category" aria-label="Filter parts">
             <option>All parts</option>
+            <option>Oddities</option>
             <option>Frame</option>
             <option>Wings</option>
             <option>Power</option></select
@@ -59,6 +65,10 @@
       </aside>
       <button id="expand" class="panel" hidden><i data-lucide="boxes"></i>Parts</button>
       <button id="name" class="panel"><span></span><i data-lucide="pencil"></i></button>
+      <div class="panel" id="options">
+        <button id="terrain" aria-label="Switch between ocean and meadow"></button>
+        <button id="film" aria-label="Toggle silent film"></button>
+      </div>
       <div class="panel" id="stats"></div>
       <div class="panel" id="balance" hidden></div>
       <div class="panel" id="inspector" hidden></div>
@@ -72,6 +82,7 @@
     </main>
     <section id="flight" hidden>
       <div id="gauges" class="panel"></div>
+      <div class="panel" id="crew"></div>
       <div id="loads" class="panel" hidden></div>
       <div id="play" class="panel">
         <button id="back"><i data-lucide="arrow-left"></i>Workshop</button><span class="sep"></span>

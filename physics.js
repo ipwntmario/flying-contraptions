@@ -2,6 +2,8 @@ import { Vector3 as V, Matrix3, Quaternion, Euler } from 'three'
 export const RAD = Math.PI / 180,
   H = 120,
   DT = 1 / 120
+// The last second of the engine's 18-second fuel supply is a gradual cut-off.
+export const enginePowerAt = (time) => Math.max(0, Math.min(1, 18 - time))
 // Dimensions are forward, up and span in metres. drag is equivalent flat plate area (m²).
 export const catalog = {
   fuselage: ['Fuselage', 84, [5.9, 0.88, 0.89], [0.18, 2, 2], 'Frame'],
@@ -12,6 +14,11 @@ export const catalog = {
   rudder: ['Rudder', 6, [1.18, 1.52, 0.1], [0.03, 0.04, 0], 'Wings', 0],
   wheels: ['Landing gear', 19, [1.16, 1.2, 2.05], [0.21, 0.32, 0.32], 'Frame'],
   struts: ['Wing struts', 11, [0.96, 1.74, 7.25], [0.14, 0.08, 0.12], 'Frame'],
+  cage: ['Hoop wings', 46, [1.08, 3.9, 6], [0.39, 0, 0.34], 'Oddities', 1],
+  bat: ['Bat wings', 23, [1.5, 0.72, 8], [0.13, 0, 0.1], 'Oddities', 1],
+  screw: ['Aerial screw', 27, [4, 2.8, 4], [1.4, 5.4, 1.4], 'Oddities'],
+  parasol: ['Parasol', 12, [5, 2.8, 5], [1.9, 0, 1.9], 'Oddities'],
+  rocket: ['Skyrocket', 14, [1.72, 0.4, 0.4], [0.044, 0.46, 0.46], 'Oddities'],
   short: ['Short wing', 19, [1.25, 0.12, 5.4], [0.07, 0, 0.05], 'Wings', 1],
   beam: ['Timber beam', 7, [2.6, 0.16, 0.16], [0.025, 0.38, 0.38], 'Frame'],
   crate: ['Ballast', 50, [0.94, 0.94, 0.94], [0.94, 0.94, 0.94], 'Frame'],
@@ -84,6 +91,33 @@ export const mounts = {
   beam: part('beam', -0.55, -0.52),
   crate: part('crate', 0, 0.9),
   skid,
+  cage: part('cage', 0, 0.8, 0, 5),
+  bat: part('bat', 0, 0.45, 0, 5),
+  screw: part('screw', 0, 1.84),
+  parasol: part('parasol', 0, 1.84),
+  rocket: part('rocket', -0.95, -0.63),
+}
+export const oddities = {
+  cage: 'Five canvas decks share the same air. Close spacing costs lift and adds drag.',
+  bat: 'Swept, scalloped fabric wings. The arched tips change the direction of lift.',
+  screw: 'Pedal drive for 14 seconds. A little upward thrust and a considerable twist.',
+  parasol: 'Catches air on descent. Mount above the center of mass to slow and steady the fall.',
+  rocket: 'Pushes along its axis for 3 seconds. Mount off center for a dramatic turn.',
+}
+const decks = [-2, -1, 0, 1, 2]
+export const deckWidth = (i) => 6 * Math.sqrt(1 - (0.39 * i) ** 2)
+export const batHeight = (u) => 0.36 * Math.sin(Math.PI * u) - 0.32 * u
+export const batChord = (u) => 1.87 * (1 - u ** 3) * (0.99 - 0.22 * Math.abs(Math.sin(u * Math.PI * 5)))
+export const batSweep = (u) => -0.67 * u * u
+export const screwAngle = (t) => Math.min(14, t) * 9
+function wingArea(id, chord, span) {
+  if (id === 'cage') return decks.reduce((a, i) => a + deckWidth(i) * chord, 0)
+  if (id === 'bat')
+    return (
+      (Array.from({ length: 14 }, (_, i) => batChord((i + 0.5) / 14)).reduce((a, b) => a + b) * span) /
+      14
+    )
+  return chord * span
 }
 const X = new V(1, 0, 0),
   Y = new V(0, 1, 0),
@@ -96,7 +130,7 @@ export function properties(parts) {
     const [, m, [c, , s], , , foil] = catalog[p.id]
     mass += m
     com.addScaledVector(new V(...p.p), m)
-    if (foil === 1) area += c * s
+    if (foil === 1) area += wingArea(p.id, c, s)
   }
   com.divideScalar(mass || 1)
   const inertia = new Matrix3().set(0, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -109,7 +143,7 @@ export function properties(parts) {
   let samples = [],
     contacts = [],
     power = 0
-  const drivenProps = new Set()
+  const drivenProps = new Map()
   for (const p of parts) {
     const [, m, d, drag, , foil] = catalog[p.id],
       r = new V(...p.p).sub(com),
@@ -149,20 +183,50 @@ export function properties(parts) {
           interference +=
             overlap * alignment ** 2 * Math.exp(-Math.hypot(delta.dot(b), delta.dot(a)) / chord)
         }
-      for (let i = -3; i <= 3; i++)
-        samples.push({
-          r: r
-            .clone()
-            .addScaledVector(a, chord * 0.21)
-            .addScaledVector(axis, (span * i) / 7),
-          a,
-          n,
-          ar: ar / (1 + interference),
-          foil,
-          s: (span * chord) / 7,
-          chord,
-        })
+      const bat = p.id === 'bat',
+        count = bat ? 28 : 7
+      for (const level of p.id === 'cage' ? decks : [0]) {
+        const width = p.id === 'cage' ? deckWidth(level) : span
+        const induced =
+          p.id === 'cage'
+            ? decks.reduce(
+                (loss, j) =>
+                  j === level ? loss : loss + Math.exp((-Math.abs(j - level) * 0.76) / chord),
+                0,
+              )
+            : 0
+        for (let i = 0; i < count; i++) {
+          const t = ((i + 0.5) * 2) / count - 1,
+            u = Math.abs(t)
+          const localChord = bat ? batChord(u) : chord
+          const normal = bat
+            ? n
+                .clone()
+                .addScaledVector(
+                  axis,
+                  (-Math.sign(t) * (0.36 * Math.PI * Math.cos(u * Math.PI) - 0.32) * 2) / span,
+                )
+                .normalize()
+            : n
+          samples.push({
+            r: r
+              .clone()
+              .addScaledVector(a, bat ? batSweep(u) + 0.21 * localChord : chord * 0.21)
+              .addScaledVector(axis, (width * t) / 2)
+              .addScaledVector(n, bat ? batHeight(u) : level * 0.76),
+            a,
+            n: normal,
+            ar: (bat ? ar * 0.84 : width / chord) / (1 + interference + induced),
+            foil,
+            s: (width * localChord) / count,
+            chord: localChord,
+          })
+        }
+      }
     }
+    if (p.id === 'rocket') samples.push({ r, a, rocket: true })
+    if (p.id === 'screw') samples.push({ r, a: b, screw: true })
+    if (p.id === 'parasol') samples.push({ r: r.clone().addScaledVector(b, 1), a: b, canopy: true })
     if (p.id === 'engine') {
       const driven = parts.findIndex(
         (t, i) =>
@@ -172,7 +236,7 @@ export function properties(parts) {
           X.clone().applyQuaternion(rotation(t)).dot(a) > 0.85,
       )
       if (driven !== -1) {
-        drivenProps.add(driven)
+        drivenProps.set(driven, X.clone().applyQuaternion(rotation(parts[driven])))
         samples.push({ r, a, engine: true })
         power++
       }
@@ -235,10 +299,24 @@ export class Flight {
           const speed = u.dot(v)
           f.addScaledVector(u, -0.5 * rho * s.drag[i] * speed * Math.abs(speed))
         })
+      } else if (s.canopy) {
+        const normal = v.dot(a)
+        f.copy(a).multiplyScalar(
+          -0.5 * rho * Math.PI * 2.5 ** 2 * (normal < 0 ? 1.28 : 0.42) * normal * Math.abs(normal),
+        )
+      } else if (s.screw || s.rocket) {
+        // Momentum theory for a 220 W pedal drive, derated for a leaky fabric helix.
+        const shaft = 220 * Math.max(0, Math.min(1, 14 - time))
+        const thrust = s.screw
+          ? Math.cbrt(2 * rho * Math.PI * 4 * (shaft * 0.37) ** 2) /
+            Math.hypot(1, Math.max(0, v.dot(a)) / 4)
+          : 720 * Math.max(0, Math.min(1, (3 - time) * 5))
+        if (s.screw) T.addScaledVector(a, -shaft / 9)
+        f.copy(a).multiplyScalar(thrust)
+        loads.Thrust.add(f)
       } else if (s.engine) {
         // 32 kW shaft, static thrust limit and 18 seconds of fuel
-        const thrust =
-          (2250 / Math.hypot(1, Math.max(0, a.dot(v)) / 10)) * Math.max(0, Math.min(1, 18 - time))
+        const thrust = (2250 / Math.hypot(1, Math.max(0, a.dot(v)) / 10)) * enginePowerAt(time)
         this.thrust += thrust
         f.copy(a).multiplyScalar(thrust)
         loads.Thrust.add(f)
@@ -293,10 +371,30 @@ export class Flight {
     this.distance = Math.hypot(pos.x, pos.z)
     const up = Y.clone().applyQuaternion(q.clone().invert())
     let low = Infinity
-    for (const p of this.contacts) low = Math.min(low, p.dot(up))
+    let contact
+    for (const p of this.contacts)
+      if (p.dot(up) < low) {
+        low = p.dot(up)
+        contact = p
+      }
     if (pos.y + low <= 0) {
       pos.y = -low
       this.done = true
+      const local = vel.clone().applyQuaternion(q.clone().invert()).add(new V().crossVectors(w, contact))
+      this.landing = judgeLanding(local, up, w)
     }
+  }
+}
+
+// Estimate severity at the point of first contact, allowing a forward roll-out.
+export function judgeLanding(local, up, spin) {
+  const sink = Math.max(0, -local.dot(up))
+  const slip = Math.abs(local.z)
+  const severity = Math.hypot(sink, slip * 0.75, spin.length() * 1.8)
+  const crash = severity > 6 || up.y < 0.77 || local.x < -8 || local.x > 36
+  return {
+    sink,
+    crash,
+    label: crash ? 'Crash' : severity > 2.8 || up.y < 0.94 ? 'Rough landing' : 'Smooth landing',
   }
 }

@@ -1,0 +1,180 @@
+import * as T from 'three'
+import { DT, enginePowerAt } from './physics.js'
+
+const choose = (list) => list[Math.floor(Math.random() * list.length)]
+export function volunteer(previous) {
+  const first = choose([
+    'Augustus',
+    'Cornelius',
+    'Wilbur',
+    'Hector',
+    'Percival',
+    'Barnaby',
+    'Archibald',
+    'Orville',
+    'Gilbert',
+    'Cecil',
+    'Montague',
+    'Algernon',
+    'Edgar',
+    'Basil',
+    'Rupert',
+  ])
+  const last = choose([
+    'Pumphrey',
+    'Weatherby',
+    'Bramble',
+    'Featherstone',
+    'Quibble',
+    'Pennyworth',
+    'Wobbleton',
+    'Wainwright',
+    'Hollings',
+    'Turnbuckle',
+    'Davenport',
+    'Buckle',
+    'Blunderby',
+    'Goodhope',
+    'Farnsworth',
+  ])
+  const name = first + ' ' + choose('ABCDEFGHJKLMNOPRSTW') + '. ' + last
+  return name === previous ? name + ' Jr.' : name
+}
+// Keep the camera and airframe on one continuous timeline between fixed simulation steps.
+export class FlightView {
+  constructor(flight, film, head) {
+    this.f = flight
+    this.film = film
+    this.head = head
+    this.intro = film && head ? 3.6 : 0
+    this.acc = 0
+    this.prev = flight.pos.clone()
+    this.rot = flight.q.clone()
+    this.station = -1
+    this.pos = this.prev.clone()
+    this.q = this.rot.clone()
+    this.time = 0
+    this.propellers = new Map()
+    for (const [index, axis] of flight.drivenProps) {
+      this.propellers.set(index, { axis, rate: 86, previous: 0, angle: 0, display: 0 })
+    }
+  }
+  advancePropellers() {
+    if (!this.propellers.size) return
+    const f = this.f
+    const power = enginePowerAt(f.time)
+    const velocity = f.vel.clone().applyQuaternion(f.q.clone().invert())
+    for (const prop of this.propellers.values()) {
+      // Windmilling is visual only. Let the shaft coast toward a rate set by axial airspeed.
+      const windmill = T.MathUtils.clamp(velocity.dot(prop.axis) * 1.5, -86, 86)
+      prop.rate = T.MathUtils.damp(prop.rate, T.MathUtils.lerp(windmill, 86, power), 2.5, DT)
+      prop.previous = prop.angle
+      prop.angle += prop.rate * DT
+    }
+  }
+  advance(dt, speed) {
+    if (this.intro > 0) {
+      this.intro = Math.max(0, this.intro - dt)
+      if (this.intro) return
+      dt = 0
+    }
+    const f = this.f
+    this.acc += dt * speed
+    while (this.acc >= DT && !f.done) {
+      this.prev.copy(f.pos)
+      this.rot.copy(f.q)
+      f.step()
+      this.advancePropellers()
+      this.acc -= DT
+    }
+    const blend = f.done ? 1 : this.acc / DT
+    this.pos.lerpVectors(this.prev, f.pos, blend)
+    this.q.slerpQuaternions(this.rot, f.q, blend)
+    for (const prop of this.propellers.values())
+      prop.display = T.MathUtils.lerp(prop.previous, prop.angle, blend)
+    this.time = Math.max(0, f.time - (1 - blend) * DT)
+  }
+  frame(camera, target, view) {
+    const ratio = Math.max(1, 1.35 / camera.aspect)
+    if (this.head) {
+      const t = 3.6 - this.intro
+      this.head.rotation.set(
+        0,
+        this.intro ? -1.31 + 0.18 * Math.cos(t * 3) : -0.28,
+        this.intro ? 0.12 * Math.sin(t * 5) : 0,
+        'YXZ',
+      )
+    }
+    if (this.intro) {
+      const point = this.head.getWorldPosition(new T.Vector3())
+      const orient = this.head.parent.getWorldQuaternion(new T.Quaternion())
+      const offset = new T.Vector3(0.13, 0.164, 2.02)
+        .multiplyScalar(Math.max(1, 0.79 / camera.aspect))
+        .applyQuaternion(orient)
+      camera.position.copy(point).add(offset)
+      camera.lookAt(point.add(new T.Vector3(0.11, -0.112, 0.083).applyQuaternion(orient)))
+      return
+    }
+    if (!this.film) {
+      const offset = [
+        [-8, 4, 16],
+        [-16, 5, 1],
+        [0, 20, 0.1],
+        [7, 2.6, 12],
+      ][view]
+      camera.position
+        .set(...offset)
+        .multiplyScalar(ratio)
+        .add(target)
+      if (this.f.done) camera.position.y = Math.max(camera.position.y, target.y + 6)
+    } else if (
+      !this.origin ||
+      this.origin.distanceTo(target) > 65 ||
+      camera.position.distanceTo(target) > 80
+    ) {
+      // The tripod can pan and tilt. Cuts alone change its position and focal length.
+      this.origin = target.clone()
+      this.station++
+      const [lead, elevation, side, lens] = [
+        [24, 3, 28, 26],
+        [39, -17, -35, 31],
+        [25, 8, 39, 26],
+        [33, -9, 26, 27],
+      ][this.station % 4]
+      const course = this.f.vel.clone().setY(0)
+      if (course.length() < 1) course.set(1, 0, 0)
+      course.normalize()
+      camera.position
+        .copy(target)
+        .addScaledVector(course, lead)
+        .addScaledVector(new T.Vector3(-course.z, 0, course.x), side)
+      camera.position.y = Math.max(3, target.y + elevation)
+      camera.position.x = Math.max(9, camera.position.x)
+      camera.zoom = lens / 17 / Math.min(ratio, 2.8)
+      camera.updateProjectionMatrix()
+    }
+    camera.lookAt(target)
+  }
+}
+
+export function filmGrain(canvas) {
+  const ctx = canvas.getContext('2d')
+  canvas.width = 480
+  canvas.height = 270
+  const noise = ctx.createImageData(canvas.width, canvas.height)
+  let last = 0
+  return (now) => {
+    if (now - last < 65) return
+    last = now
+    for (let i = 0; i < noise.data.length; i += 4) {
+      const v = Math.random() * 255
+      noise.data[i] = noise.data[i + 1] = noise.data[i + 2] = v
+      noise.data[i + 3] = 26
+    }
+    ctx.putImageData(noise, 0, 0)
+    ctx.fillStyle = 'rgba(255,246,218,0.35)'
+    for (let i = 0; i < 8; i++)
+      ctx.fillRect(Math.random() * 480, Math.random() * 270, Math.random() * 2, 1)
+    if (Math.random() < 0.38) ctx.fillRect(Math.random() * 480, 0, 0.45, 270)
+  }
+}

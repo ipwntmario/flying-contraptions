@@ -35,18 +35,30 @@ export function world(scene) {
   const water = new T.Mesh(
     new T.PlaneGeometry(6200, 6200),
     new T.ShaderMaterial({
+      uniforms: { dry: { value: false } },
       vertexShader: `varying vec3 wp;
   void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-      fragmentShader: `varying vec3 wp;
+      fragmentShader: `varying vec3 wp;uniform bool dry;
   float hash(vec2 a){return fract(sin(dot(a,vec2(108.2,73.7)))*43758.54);}
   void main(){
     float dist=length(wp-cameraPosition); if(dist>885.)discard;
     vec2 uv=wp.xz*vec2(.11,.86);
     vec2 tile=floor(uv);float rand=hash(tile);
     vec2 st=fract(uv)-.5;
-    float gleam=step(length(st),.38*rand)*step(.82,rand);
+    float aa=max(.002,length(fwidth(uv)));
+    float gleam=(1.-smoothstep(.38*rand-aa,.38*rand+aa,length(st)))*step(.82,rand)*(1.-smoothstep(.36,1.,aa));
     vec3 blue=mix(vec3(.016,.47,.54),vec3(.027,.32,.48),smoothstep(25.,425.,dist));
     blue+=.023*hash(floor(uv*.23))+gleam*.26;
+    if(dry){
+      vec2 field=mat2(.92,-.39,.39,.92)*wp.xz/vec2(57.,29.);
+      vec2 edge=abs(fract(field)-.5);
+      float grain=hash(floor(field));
+      vec3 crop=mix(vec3(.235,.345,.073),vec3(.797,.593,.19),smoothstep(.12,.96,grain));
+      float rows=smoothstep(.38,.5,abs(fract(field.y*24.)-.5));
+      crop*=1.-.12*rows*(1.-smoothstep(40.,220.,dist));
+      blue=mix(crop,vec3(.56,.389,.19),smoothstep(.477,.493,max(edge.x,edge.y)));
+      blue+=.056*hash(floor(wp.xz*2.))*(1.-smoothstep(15.,95.,dist));
+    }
     gl_FragColor=vec4(mix(blue,vec3(.53,.761,.89),1.-exp(-.00000173*dist*dist)),1.);
     #include <colorspace_fragment>
   }`,
@@ -147,7 +159,7 @@ export function world(scene) {
         k.quad(0x718839, p(s, R, height), p(t, R2, height), p(t, R2, height - 2), p(s, R, height - 2))
         k.quad(col, p(s, R, height - 2), p(t, R2, height - 2), p(t, R2 * 1.23, -4), p(s, base, -4))
       }
-      if (!near) k.ball(0xb2e1d4, p(a, base, 0), [r * 0.24, 0.8, r * 0.22], 0)
+      if (!near) foam.ball(0xb2e1d4, p(a, base, 0), [r * 0.24, 0.8, r * 0.22], 0)
     }
     for (let j = 0; j < trees; j++) {
       const a = tau * random(),
@@ -158,7 +170,8 @@ export function world(scene) {
       pine(k, tx, h - 2, tz, near ? 3 + random() * 9 : 6 + random() * 14)
     }
   }
-  const cliffs = new Kit()
+  const cliffs = new Kit(),
+    foam = new Kit()
   for (let x = -590; x < 2060; x += 160 + random() * 90) {
     for (let sign of [-1, 1])
       if (sign === 1 || x < -665 || x > 60)
@@ -170,6 +183,26 @@ export function world(scene) {
   const islands = cliffs.mesh(landMat)
   islands.castShadow = false
   scene.add(islands)
+  const surf = foam.mesh(landMat),
+    fields = new Kit()
+  for (let x = -180; x < 2200; x += 38) {
+    for (const side of [-1, 1]) {
+      const z = side * (70 + random() * 52)
+      if (random() < 0.45)
+        for (let i = 0; i < 5; i++)
+          pine(fields, x + random() * 20, -0.5, z + random() * 8, 5 + random() * 7)
+      else
+        for (let i = 0; i < 6; i++) {
+          const a = x + random() * 22,
+            b = z + random() * 14
+          fields.rod(0xb47a32, [a, 0, b], [a, 1.7, b], 1.83, 1.54, 9)
+          fields.rod(0xf4c260, [a, 1.68, b], [a, 2.92, b], 1.64, 0.18, 9)
+        }
+    }
+  }
+  const farmland = fields.mesh(landMat)
+  farmland.castShadow = surf.castShadow = false
+  scene.add(surf, farmland)
   const deck = new Kit(),
     iron = 0x34393b,
     brass = 0xdba34e,
@@ -269,6 +302,103 @@ export function world(scene) {
   const launch = deck.mesh()
   launch.position.y = H
   scene.add(launch, wind)
+  const memorial = new T.Group()
+  scene.add(memorial)
+  let graveCount = -1
+  function remember(log) {
+    const lost = log.filter((f) => f.crash && f.pilot)
+    if (lost.length === graveCount) return
+    graveCount = lost.length
+    if (!graveCount) return
+    memorial.traverse((m) => {
+      m.geometry?.dispose()
+      if (m.material?.map) {
+        m.material.map.dispose()
+        m.material.dispose()
+      }
+    })
+    memorial.clear()
+    const hill = new Kit()
+    const rows = Math.ceil(graveCount / 9)
+    const top = H + 1.48
+    hill.rod(0x797264, [-16, 110, -11], [-16, top - 1.58, -11], 10.9, 8.6, 20)
+    hill.rod(0x728139, [-16, top - 1.58, -11], [-16, top, -11], 8.6, 6.6, 20)
+    hill.rod(0x99a549, [-16, top, -11], [-16, top + 0.18, -11], 6.6, 6.35, 20)
+    const h = top + 0.18
+    for (let i = 0; i < 36; i++) {
+      const a = (i * tau) / 36,
+        x = -16 + Math.cos(a) * 6.9,
+        z = -11 + Math.sin(a) * 6.9
+      hill.ball(i % 3 === 0 ? 0x7b973f : 0x9daa4c, [x, top - 0.66, z], [1.19, 0.74, 1.25], 0)
+      if (i === 0 || i === 1 || i === 18 || i === 16 || i === 13) pine(hill, x, top - 1, z, 4 + (i % 4))
+      if (i % 2 === 0) {
+        hill.rod(0x644020, [x, top - 0.49, z], [x, top + 0.49, z], 0.067)
+        const b = a + tau / 18
+        hill.rod(
+          0x986236,
+          [x, top + 0.33, z],
+          [-16 + Math.cos(b) * 6.9, top + 0.33, -11 + Math.sin(b) * 6.9],
+          0.063,
+        )
+      }
+      for (let j = 0; j < 4; j++) {
+        const r = 4.9 + (j + (i % 2)) * 0.239
+        hill.ball(
+          j % 2 ? 0xffce42 : 0xfff1ce,
+          [-16 + Math.cos(a + 0.03 * j) * r, h + 0.036, -11 + Math.sin(a + 0.03 * j) * r],
+          [0.076, 0.076, 0.076],
+          0,
+        )
+      }
+    }
+    for (let row = 1; row < rows; row++)
+      hill.box(0x8c9a40, [-16 - row * 2.5, h - 2, -11 - row * 1.45], [13, 4, 13])
+    lost.forEach((_, i) => {
+      const n = i % 9,
+        r = Math.floor(i / 9),
+        offset = n === 0 ? 0 : Math.ceil(n / 2) * (n % 2 ? 1 : -1)
+      const x = -16 + offset * 0.76 - r * 2.5,
+        z = -11 - offset * 0.94 - r * 1.45
+      hill.box(0x786345, [x + 0.4, h + 0.045, z + 0.27], [0.96, 0.09, 0.62], [0, 0.73, 0])
+      hill.box(0xc9c4ac, [x, h + 0.69, z], [0.21, 1.39, 0.21])
+      hill.box(0xe7dbb6, [x, h + 1, z], [0.92, 0.195, 0.19], [0, 0.83, 0])
+      for (let j = 0; j < 4; j++)
+        hill.ball(
+          j % 2 ? 0xf7c64a : 0xfff1ce,
+          [x + 0.35 + 0.11 * j, h + 0.15, z + 0.13],
+          [0.081, 0.092, 0.073],
+          0,
+        )
+    })
+    memorial.add(hill.mesh())
+    const timber = new Kit()
+    for (const x of [-1.13, 1.13]) timber.box(0x653919, [x, 1.36, 0], [0.13, 2.72, 0.12])
+    timber.box(0x6b3720, [0, 2.76, 0], [3.32, 1, 0.16])
+    const sign = timber.mesh()
+    const paper = document.createElement('canvas')
+    paper.width = 1024
+    paper.height = 300
+    const ctx = paper.getContext('2d')
+    ctx.fillStyle = '#512b1c'
+    ctx.fillRect(0, 0, 1024, 300)
+    ctx.strokeStyle = '#dda75c'
+    ctx.lineWidth = 6
+    ctx.strokeRect(8, 8, 1008, 284)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#ffe5ae'
+    ctx.font = 'italic 58px Georgia'
+    ctx.fillText('Built in loving memory of', 512, 100)
+    ctx.font = 'bold 76px Georgia'
+    ctx.fillText(lost[0].pilot, 512, 217, 935)
+    const map = new T.CanvasTexture(paper)
+    map.colorSpace = T.SRGBColorSpace
+    const face = new T.Mesh(new T.PlaneGeometry(3.25, 0.963), new T.MeshBasicMaterial({ map }))
+    face.position.set(0, 2.76, 0.083)
+    sign.add(face)
+    sign.position.set(-6.4, H - 0.18, -0.29)
+    sign.rotation.y = 0.85
+    memorial.add(sign)
+  }
   const marks = new T.Group()
   scene.add(marks)
   function markers(log) {
@@ -293,6 +423,12 @@ export function world(scene) {
   }
   return {
     markers,
+    remember,
+    terrain(dry) {
+      water.material.uniforms.dry.value = dry
+      surf.visible = !dry
+      farmland.visible = dry
+    },
     update(camera, time, target) {
       back.position.copy(camera.position)
       back.position.y -= 182

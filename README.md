@@ -4,7 +4,29 @@ Open [the standalone game](dist/Flying-Contraptions.html) in a desktop browser w
 
 ## Workshop
 
-Open Hangar to try the four premade machines. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+Your first session opens with a single fuselage. It becomes a saved design when you edit, name or launch it. Returning players resume their selected build. Open Hangar to try the four premade machines, including The Kestrel. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+
+## On location
+
+Use the two buttons above Launch to set the location and camera. Meadow and Film are the defaults. Click Meadow to switch to Ocean or turn off Film to use the chase camera. Both courses have the same launch height and flat landing surface for comparable trials. The game remembers both settings.
+
+Film presents a sepia newsreel with an original ragtime piano score. A fuselage supplies the pilot, whose mass is included in the fuselage specification. Each crewed attempt gets a randomly named volunteer and opens in film mode with a short portrait before the clock starts. Without a fuselage, the machine flies uncrewed. The newsreel pans from a series of stationary cameras, cutting to another position after roughly 65 m. Sound mutes both the piano and the regular flight effects. Pause stops the film and music together.
+
+Hangar is locked during flight. Workshop returns to editing and ends an unfinished attempt without logging a distance. The Flight Log records the machine as launched, the pilot, location, outcome and distance. Each crewed crash adds a grave behind the launch deck and changes the sign to commemorate the latest pilot.
+
+## Oddities
+
+Choose Oddities in the Parts filter to find the five experiments.
+
+| Part | What to try |
+|---|---|
+| Hoop wings | Fly five decks of canvas with mutual downwash and extra frame drag. |
+| Bat wings | Try the swept, arched membrane in place of a straight wing. Each strip has its own chord and surface angle. |
+| Aerial screw | The 14-second pedal drive also twists the airframe. Compare a centered mount with an offset one. |
+| Parasol | Mount the canopy above the center of mass. Its underside catches more air than its crown. |
+| Skyrocket | Aim the three-second booster through the center of mass for a straight push or offset it for a turning moment. |
+
+## Controls
 
 | Control | Action |
 |---|---|
@@ -18,15 +40,17 @@ Open Hangar to try the four premade machines. Modifying a premade design creates
 
 Local storage keeps designs, stars, archives, settings and the flight log under the current browser origin. Moving the standalone file or using a different browser or local server may give you a separate hangar. Clearing site data removes local saves. Archived designs can be restored. Permanently deleting a design leaves historical distances and landing markers intact.
 
+To start over, open **Help (?) → Saved game data → Reset game** in the workshop. **Erase game data** permanently clears this game's local builds, favorites, archive, records, landing markers, flight log, memorials and settings. The four premade machines remain available. Cancel or press Escape to keep your save.
+
 ## Flight model
 
-Each launch starts at 120 m with 4 m/s forward speed in still air. Distance is horizontal displacement of the center of mass at first contact with the water. The airframe is a rigid assembly. Even gaps are treated as rigid links, so you can freely try unconventional layouts. The model has six degrees of freedom and advances at 120 fixed steps per simulated second using a midpoint integrator and quaternion attitude updates. Each part contributes mass, a rotated cuboid inertia tensor and a parallel-axis offset.
+Each launch starts at 120 m with 4 m/s forward speed in still air. Distance is horizontal displacement of the center of mass at first contact with the surface. The airframe is a rigid assembly. Even gaps are treated as rigid links, so you can freely try unconventional layouts. The model has six degrees of freedom and advances at 120 fixed steps per simulated second using a midpoint integrator and quaternion attitude updates. The chase camera and aircraft use the same interpolated position between simulation steps. Each part contributes mass, a rotated cuboid inertia tensor and a parallel-axis offset.
 
-Wing and tail forces use seven spanwise samples apiece. Local velocity includes rotation. The model estimates finite-wing lift slope, camber bias, induced drag, stall, pitching moment and downwash between overlapping wings. Long parts have distributed drag. The engine requires a propeller centered around 0.56 m ahead of it along its shaft. Power tapers off after 17 seconds and reaches zero at 18 seconds.
+Standard wing and tail forces use seven spanwise samples apiece. Local velocity includes rotation. The model estimates finite-wing lift slope, camber bias, induced drag, stall, pitching moment and downwash between overlapping wings. Long parts have distributed drag. The engine requires a propeller centered around 0.56 m ahead of it along its shaft. Power tapers off after 17 seconds and reaches zero at 18 seconds. The propeller coasts and windmills with airflow along its shaft during the glide. This animation adds no thrust.
 
 Use Forces in flight to see thrust, weight and the aerodynamic load decomposed into components along and perpendicular to the airspeed. Arrows originate at the center of mass and use square-root scaling for visibility. The listed values are in newtons. The physics applies each force at its own location.
 
-These are game estimates with approximate coefficients. The model omits turbulence, detailed wakes, individual propeller blade dynamics, material failure and post-impact motion. Oriented part bounds approximate first water contact. The islands and mountains are scenic.
+These are game estimates with approximate coefficients. The model omits turbulence, detailed wakes, individual propeller blade dynamics, material failure and post-impact motion. Oriented part bounds approximate first surface contact. The islands, trees and mountains are scenic. Landing severity combines vertical speed at the first contact point, sideways slip and angular speed. A badly tilted or excessively fast impact can also count as a crash. These thresholds are a gameplay choice.
 
 | Standard build | Flight time | Distance |
 |---|---:|---:|
@@ -39,4 +63,4 @@ These are game estimates with approximate coefficients. The model omits turbulen
 
 Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` for live development. Run `npm test` for the deterministic physics checks. Run `npm run build` to generate the web distribution and the standalone HTML file. Run `node smoke.mjs` after building to test the offline game in an installed copy of Chrome through Playwright.
 
-The flight model lives in `physics.js`, the procedural aircraft and landscape in `models.js` and `world.js`, and the game loop, storage and controls in `main.js`.
+The flight model lives in `physics.js`, the cameras in `presentation.js`, the procedural aircraft and landscape in `models.js` and `world.js`, and the game loop, storage and controls in `main.js`. The original solo piano recording was generated with Sound and encoded as `ragtime.mp3`. Vite inlines it in the offline build.

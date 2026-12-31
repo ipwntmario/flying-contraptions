@@ -44,13 +44,19 @@ import {
 import { assemble, model, V } from './models.js'
 import { presets, Flight, catalog, mounts, properties, DT, H, RAD, rotation } from './physics.js'
 import { world } from './world.js'
-import { Axis3d, Crosshair } from 'lucide'
+import { Axis3d, Crosshair, Waves, Wheat, Film } from 'lucide'
+import { oddities, screwAngle } from './physics.js'
+import { FlightView, volunteer, filmGrain } from './presentation.js'
+import pianoURL from './ragtime.mp3?inline'
 const $ = (q) => document.querySelector(q),
   all = (q) => Array.from(document.querySelectorAll(q))
 const icons = () =>
   createIcons({
     icons: {
       Axis3d,
+      Waves,
+      Wheat,
+      Film,
       Crosshair,
       Hammer,
       Warehouse,
@@ -119,13 +125,12 @@ function toast(msg) {
   $('#toast').textContent = msg
   timer = setTimeout(() => ($('#toast').hidden = true), 2600)
 }
-const key = 'flying-contraptions-v1',
-  initial = { builds: [], log: [], current: 'p0', sound: true, count: 0 }
+const key = 'flying-contraptions-v1'
 const newId = () =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
-let db = initial
+const db = { builds: [], log: [], current: null, sound: true, dry: true, film: true, count: 0 }
 try {
-  db = JSON.parse(localStorage.getItem(key)) || initial
+  Object.assign(db, JSON.parse(localStorage.getItem(key)))
 } catch {
   toast('Local saves are unavailable')
 }
@@ -139,7 +144,9 @@ function save() {
 const library = presets.map((p, i) => ({ ...p, id: 'p' + i, fav: !!db.stars?.['p' + i] }))
 const lookup = (id) => [...library, ...db.builds].find((p) => p.id === id)
 const best = () => db.log.reduce((b, f) => Math.max(b, f.distance), 0)
-let build = copy(lookup(db.current) || library[0]),
+// Keep a fresh hangar empty until the starter is edited, named or flown.
+const starter = () => ({ id: null, name: 'Prototype ' + (db.count + 1), parts: [copy(mounts.fuselage)] })
+let build = copy(lookup(db.current)) ?? starter(),
   selection = -1,
   undo = [],
   redo = [],
@@ -261,8 +268,9 @@ function center() {
     h = innerHeight,
     mobile = w <= 660
   const avail = w - (mobile || $('#parts').hidden ? 0 : $('#parts').getBoundingClientRect().right)
-  const d = Math.max(14.38, (16.6 * h) / avail)
-  orbit.target.set(-0.38, H + 1.72, 0)
+  const withSign = db.log.some((f) => f.crash && f.pilot)
+  const d = Math.max(14.38, ((withSign ? 19.9 : 16.6) * h) / avail)
+  orbit.target.set(withSign && avail / h < 1.4 ? -0.96 : -0.38, H + 1.72, 0)
   camera.position.set(0.587, 0.227, 0.81).normalize().multiplyScalar(d).add(orbit.target)
   orbit.update()
 }
@@ -322,8 +330,17 @@ for (const [id, [label, mass]] of Object.entries(catalog)) {
   if (id === 'prop') part.rotation.x = -1.15
   const img = preview(
     part,
-    { wing: 1.12, short: 1.12, tail: 1.13, struts: 1.14, wheels: 1.09, engine: 0.97, prop: 0.89 }[id] ??
-      0.58,
+    {
+      wing: 1.12,
+      short: 1.12,
+      tail: 1.13,
+      struts: 1.14,
+      wheels: 1.09,
+      engine: 0.97,
+      prop: 0.89,
+      cage: 1.25,
+      bat: 1.16,
+    }[id] ?? 0.58,
   ).toDataURL()
   const el = document.createElement('button')
   el.className = 'part'
@@ -353,7 +370,10 @@ canvas.ondrop = (e) => {
     )
 }
 function persist() {
-  if (build.type || db.log.some((f) => f.id === build.id)) {
+  if (build.id === null) {
+    build.id = newId()
+    db.count++
+  } else if (build.type || db.log.some((f) => f.id === build.id)) {
     const { name, parts } = build
     build = {
       name: name.replace(/ Mk [0-9]+$/, '').slice(0, 26) + ' Mk ' + ++db.count,
@@ -387,6 +407,7 @@ function history(from, to) {
   rebuild()
 }
 function openBuild(b) {
+  if (flight) return
   build = copy(b)
   db.current = build.id
   save()
@@ -546,7 +567,9 @@ function select(i) {
       (mode === 'translate' ? 'Position (m)' : 'Rotation (°)') +
       '</span><div class="inputs"></div><p>Drag the ' +
       (mode === 'translate' ? 'arrows' : 'rings') +
-      ' or enter values. All parts are rigidly joined.</p>'
+      ' or enter values. ' +
+      (oddities[p.id] || 'All parts are rigidly joined.') +
+      '</p>'
     $('#deselect').onclick = () => select(-1)
     const move = mode === 'translate',
       values = move ? p.p : p.r
@@ -617,8 +640,9 @@ canvas.addEventListener(
 canvas.addEventListener('pointerup', (e) => {
   if (!click || flight || Math.hypot(click[0] - e.clientX, click[1] - e.clientY) > 5) return
   cast(e)
-  const hit = ray.intersectObjects(aircraft.children, false)[0]
-  select(hit ? aircraft.children.indexOf(hit.object) : -1)
+  let part = ray.intersectObjects(aircraft.children, true).find((h) => h.object.visible)?.object
+  while (part && part.parent !== aircraft) part = part.parent
+  select(aircraft.children.indexOf(part))
 })
 function fold(hidden) {
   $('#parts').hidden = hidden
@@ -674,7 +698,10 @@ function rename(b, returnToList = false) {
     e.preventDefault()
     const name = $('form input').value.trim()
     if (!name) return
-    if (b.type) {
+    if (b.id === null) {
+      build.name = name
+      persist()
+    } else if (b.type) {
       const custom = { parts: copy(b.parts), name, id: newId() }
       db.builds.unshift(custom)
       if (b.id === build.id) {
@@ -704,7 +731,7 @@ function favorite(b) {
 }
 function archive(b) {
   b.archived = !b.archived
-  if (b.archived && b.id === build.id) openBuild(library[0])
+  if (b.archived && b.id === build.id) openBuild(starter())
   save()
   hangar(tab)
 }
@@ -725,6 +752,7 @@ function destroy(b) {
   }
 }
 function hangar(which = 'All') {
+  if (flight) return
   tab = which
   const tabs = ['All', 'My builds', 'Favorites', 'Premade', 'Archive']
   modal(
@@ -773,7 +801,7 @@ function hangar(which = 'All') {
         : btn(id + 'n', 'pencil', 'Rename') +
           btn(id + 'f', 'star', 'Favorite', 'icon ' + (fav ? 'selected' : ''))) +
       '</div><div class="row"><span class="note">' +
-      (b.type || b.parts.length + ' parts') +
+      (b.type || b.parts.length + (b.parts.length === 1 ? ' part' : ' parts')) +
       '</span>' +
       (b.type
         ? ''
@@ -809,7 +837,16 @@ function log() {
                 '<tr><td>#' +
                 (db.log.length - i) +
                 '</td><td>' +
-                escape(lookup(f.id)?.name || f.name) +
+                escape(f.name || lookup(f.id)?.name) +
+                (f.landing
+                  ? '<br><span class="note">' +
+                    escape(f.pilot || 'Uncrewed') +
+                    ' · ' +
+                    escape(f.landing) +
+                    ' · ' +
+                    (f.dry ? 'Meadow' : 'Ocean') +
+                    '</span>'
+                  : '') +
                 '</td><td>' +
                 f.time.toFixed(1) +
                 ' s</td><td>' +
@@ -819,20 +856,52 @@ function log() {
             )
             .join('') +
           '</tbody></table>'
-      : '<p>Your first launch will start the flight log. Each landing leaves a flat target on the water.</p>',
+      : '<p>Your first launch will start the flight log. Each landing leaves a flat target on the course.</p>',
   )
 }
-$('#help').onclick = () =>
+function confirmReset() {
+  if (flight) return
+  modal(
+    'Reset Flying Contraptions?',
+    'trash-2',
+    `
+    <p>This permanently erases your builds, favorites, archive, flight log, records, landing markers, memorials and settings for this game in this browser.</p>
+    <p>You’ll start again with one fuselage, Meadow and Film. The premade machines will still be in the Hangar.</p>
+    <p><b>This cannot be undone.</b></p>
+    <div class="actions"><button id="cancel-reset" class="secondary">Cancel</button>
+    <button id="confirm-reset" class="secondary danger">Erase game data</button></div>
+    <p id="reset-error" role="alert" hidden></p>`,
+    true,
+  )
+  $('#cancel-reset').onclick = close
+  $('#cancel-reset').focus()
+  $('#confirm-reset').onclick = () => {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      $('#reset-error').textContent =
+        'The browser could not erase the save. Your current game is still open.'
+      $('#reset-error').hidden = false
+      return
+    }
+    location.reload()
+  }
+}
+$('#help').onclick = () => {
   modal(
     'How to fly',
     'circle-help',
     `
-<p><b>1 · Choose a machine.</b> Open a premade design in the Hangar, modify this biplane or start a new build. Edits save automatically in this browser.</p>
+<p><b>1 · Choose a machine.</b> Add to your starting fuselage, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. All parts act as one rigid body, even across gaps. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
-<p><b>4 · Launch.</b> Every design gets a 4 m/s push from the 120 m cliff. Watch it fly hands-free, toggle Forces, change camera or fast-forward. Straight-line horizontal distance to first contact counts. Edit after flight to save a new version.</p>`,
+<p><b>4 · Launch.</b> Meadow and Film are on by default. Click Meadow to fly above the ocean or switch off Film for the chase camera. Every design gets a 4 m/s push from the 120 m cliff. Straight-line horizontal distance to first contact counts.</p>
+<p><b>5 · Meet the volunteers.</b> Fit a fuselage to bring a pilot. An uncontrolled landing leaves a memorial on the hill. See the Flight Log for names and outcomes. Open Oddities in the parts list for the more adventurous inventions.</p>
+${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
     true,
   )
+  if (!flight) $('#reset-game').onclick = confirmReset
+}
 $('#hangar').onclick = () => hangar()
 $('#log').onclick = $('#record').onclick = log
 $('#shop').onclick = () => {
@@ -843,7 +912,40 @@ $('#shop').onclick = () => {
   }
 }
 
-let ctx, hum, gain, noise, wind
+const piano = $('#piano')
+piano.src = pianoURL
+piano.volume = 0.48
+const grain = filmGrain($('#grain'))
+function options() {
+  env.terrain(!!db.dry)
+  $('#terrain').innerHTML = db.dry ? icon('wheat') + 'Meadow' : icon('waves') + 'Ocean'
+  $('#terrain').title = db.dry ? 'Switch to ocean' : 'Switch to dry ground'
+  $('#film').innerHTML = icon('film') + 'Film'
+  $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
+  $('#film').setAttribute('aria-pressed', !!db.film)
+  icons()
+}
+$('#terrain').onclick = () => {
+  if (!flight) {
+    db.dry = !db.dry
+    save()
+    options()
+  }
+}
+$('#film').onclick = () => {
+  if (!flight) {
+    db.film = !db.film
+    save()
+    options()
+    toast(db.film ? 'Newsreel · Sepia film with ragtime piano' : 'Chase camera')
+  }
+}
+let ctx,
+  hum,
+  gain,
+  noise,
+  wind,
+  musicPlaying = false
 function audio() {
   if (ctx || !db.sound || !window.AudioContext) return
   ctx = new AudioContext()
@@ -869,8 +971,18 @@ function audio() {
   noise.start()
 }
 function sounds() {
+  const live = db.sound && flight && !paused && !flight.done && !dialog.open && !document.hidden
+  const music = !!(live && flight.film)
+  if (music !== musicPlaying) {
+    musicPlaying = music
+    if (music)
+      piano.play().catch((e) => {
+        if (e.name !== 'AbortError') toast('Piano unavailable. Try toggling sound.')
+      })
+    else piano.pause()
+  }
   if (!ctx) return
-  const playing = db.sound && flight && !paused && !flight.done && !dialog.open
+  const playing = live && !flight.film
   gain.gain.setTargetAtTime(playing && flight.thrust ? 0.087 : 0, ctx.currentTime, 0.08)
   hum.frequency.value = playing ? 63 + flight.vel.length() : 65
   wind.gain.setTargetAtTime(
@@ -888,15 +1000,46 @@ $('#sound').onclick = () => {
   db.sound = !db.sound
   audio()
   soundBtn()
+  sounds()
   save()
 }
-let elapsed = 0
+document.addEventListener('visibilitychange', sounds)
+let director
 function launch() {
   if (!build.parts.length) return
+  if (build.id === null) persist()
   audio()
   select(-1)
   orbit.enabled = false
-  flight = new Flight(build.parts)
+  const snapshot = copy(build)
+  const pilot = aircraft.getObjectByName('pilot-head')
+  $('#crew').hidden = true
+  if (pilot) pilot.parent.visible = true
+  flight = new Flight(snapshot.parts)
+  flight.design = snapshot
+  flight.pilot = pilot ? volunteer(db.log[0]?.pilot) : null
+  flight.film = !!db.film
+  flight.dry = !!db.dry
+  director = new FlightView(flight, flight.film, pilot)
+  $('#hangar').disabled = true
+  $('#hangar').title = 'Return to the workshop to change machines'
+  $('#reel').hidden = !flight.film
+  document.body.classList.toggle('showFilm', flight.film)
+  const quote = snapshot.parts.some((p) => p.id === 'rocket')
+    ? 'I’ve already lit the fuse!'
+    : snapshot.parts.some((p) => p.id === 'parasol')
+      ? 'And we’re ready for rain!'
+      : !flight.area
+        ? 'Wings would only add weight!'
+        : snapshot.parts.some((p) => p.id === 'crate')
+          ? 'I’ve packed for a long journey!'
+          : 'What could possibly go wrong?'
+  $('#credit').innerHTML =
+    '<small>Introducing the intrepid</small>' + escape(flight.pilot || '') + '<em>“' + quote + '”</em>'
+  $('#crew').textContent = flight.pilot || 'Uncrewed'
+  $('#cam').hidden = flight.film
+  if (flight.film) piano.currentTime = 0
+  camera.zoom = 1
   balance.visible = false
   $('#edit').hidden = true
   $('#flight').hidden = false
@@ -904,7 +1047,6 @@ function launch() {
   $('#result').hidden = true
   $('#toast').hidden = true
   paused = false
-  elapsed = 0
   speed = 1
   view = 0
   $('#speed').textContent = '1×'
@@ -912,11 +1054,19 @@ function launch() {
   $('#pause').innerHTML = icon('pause')
   aircraft.position.copy(flight.com).negate()
   size()
-  follow(1, true)
+  follow()
+  sounds()
   icons()
 }
 function workshop() {
   flight = null
+  director = null
+  sounds()
+  camera.zoom = 1
+  $('#hangar').disabled = false
+  $('#hangar').title = ''
+  $('#reel').hidden = true
+  document.body.classList.remove('showFilm')
   vectors.visible = false
   orbit.enabled = true
   $('#edit').hidden = false
@@ -924,29 +1074,53 @@ function workshop() {
   rebuild()
   center()
 }
-function follow(dt, instant = false) {
+function follow() {
   const f = flight
-  craft.position.copy(f.pos)
+  const { time, intro } = director
+  craft.position.copy(director.pos)
   craft.position.x += 6
-  craft.quaternion.copy(f.q)
-  for (let i = 0; i < build.parts.length; i++) {
-    const p = build.parts[i]
-    if (f.drivenProps.has(i))
+  craft.quaternion.copy(director.q)
+  for (let i = 0; i < f.design.parts.length; i++) {
+    const p = f.design.parts[i]
+    if (p.id === 'screw')
       aircraft.children[i].quaternion
         .copy(rotation(p))
-        .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), -1.06 - Math.min(f.time, 18) * 86))
+        .multiply(new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), screwAngle(time)))
+    if (p.id === 'rocket') aircraft.children[i].children[0].visible = !intro && !f.done && time < 3
+    const prop = director.propellers.get(i)
+    if (prop)
+      aircraft.children[i].quaternion
+        .copy(rotation(p))
+        .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), -1.06 - prop.display))
   }
-  const offset = [
-    [-8, 4, 16],
-    [-16, 5, 1],
-    [0, 20, 0.1],
-    [7, 2.6, 12],
-  ][view]
-  const target = craft.position.clone()
-  const desired = target.clone().addScaledVector(new V(...offset), Math.max(1, 1.35 / camera.aspect))
-  if (f.done) desired.y = Math.max(desired.y, target.y + 6)
-  camera.position.lerp(desired, instant ? 1 : 1 - Math.exp(-dt * 7 * speed))
-  camera.lookAt(target)
+  director.frame(camera, craft.position, view)
+  // Keep improvised attachments from blocking the volunteer's portrait.
+  if (intro) {
+    const head = director.head
+    const subject = head.parent.parent
+    const eye = head.getWorldPosition(new V())
+    const sight = new T.Raycaster(
+      camera.position,
+      eye.clone().sub(camera.position).normalize(),
+      0,
+      camera.position.distanceTo(eye),
+    )
+    aircraft.updateWorldMatrix(true, true)
+    for (const m of aircraft.children) {
+      m.visible = m === subject || !sight.intersectObject(m, false).length
+    }
+  } else if (f.film) {
+    for (const m of aircraft.children) m.visible = true
+  }
+  $('#credit').hidden = !intro
+  $('#gauges').hidden = !!intro
+  $('#crew').hidden = !!intro || f.done
+  $('#forces').disabled = !!intro
+  if (intro) {
+    vectors.visible = false
+    $('#loads').hidden = true
+    return
+  }
   displayForces()
   $('#gauges').innerHTML = [
     ['Distance', metres(f.distance)],
@@ -961,8 +1135,13 @@ function land() {
   const f = flight,
     record = f.distance > best()
   db.log.unshift({
-    id: build.id,
-    name: build.name,
+    id: f.design.id,
+    name: f.design.name,
+    pilot: f.pilot,
+    crash: f.landing.crash,
+    landing: f.landing.label,
+    dry: f.dry,
+    sink: f.landing.sink,
     time: f.time,
     x: f.pos.x,
     z: f.pos.z,
@@ -970,6 +1149,8 @@ function land() {
   })
   save()
   env.markers(db.log)
+  if (f.landing.crash && director.head) director.head.parent.visible = false
+  env.remember(db.log)
   $('#best').textContent = metres(best())
   $('#play').hidden = true
   $('#result').hidden = false
@@ -979,10 +1160,16 @@ function land() {
     '</div><h1>' +
     metres(f.distance) +
     '</h1><span>' +
-    escape(build.name) +
+    escape(f.design.name) +
     ' · ' +
     f.time.toFixed(1) +
-    ' s airborne</span><div class="actions"><button id="again" class="secondary">' +
+    ' s airborne</span><p class="outcome">' +
+    f.landing.label +
+    ' · ' +
+    f.landing.sink.toFixed(1) +
+    ' m/s descent</p><span class="note">' +
+    escape(f.pilot || 'Uncrewed') +
+    '</span><div class="actions"><button id="again" class="secondary">' +
     icon('rotate-ccw') +
     'Retry</button><button id="return" class="primary">' +
     icon('hammer') +
@@ -995,6 +1182,7 @@ $('#launch').onclick = launch
 $('#back').onclick = workshop
 $('#pause').onclick = () => {
   paused = !paused
+  sounds()
   $('#pause').innerHTML = icon(paused ? 'play' : 'pause')
   $('#pause').title = paused ? 'Resume' : 'Pause'
   icons()
@@ -1005,9 +1193,14 @@ $('#speed').onclick = () => {
 }
 $('#cam').onclick = () => {
   view = (view + 1) % 4
-  follow(0, true)
+  follow()
 }
-onresize = () => (flight ? size() : center())
+onresize = () => {
+  if (!flight) return center()
+  size()
+  if (flight.film) director.origin = null
+  follow()
+}
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.target.matches('input,select') || gizmo.dragging) return
   const k = e.key.toLowerCase()
@@ -1039,6 +1232,8 @@ window.addEventListener('keydown', (e) => {
   if (id) $('#' + id).click()
 })
 env.markers(db.log)
+env.remember(db.log)
+options()
 rebuild()
 center()
 soundBtn()
@@ -1061,17 +1256,12 @@ function animate(now) {
     sounds()
     return
   }
-  if (flight && !paused) {
-    if (!flight.done) {
-      elapsed += dt * speed
-      while (elapsed >= DT && !flight.done) {
-        flight.step()
-        elapsed -= DT
-      }
-      if (flight.done) land()
-    }
-    follow(dt)
+  if (flight && !paused && !flight.done) {
+    director.advance(dt, speed)
+    if (flight.done) land()
+    follow()
   }
+  if (flight?.film && !paused) grain(now)
   sounds()
   env.update(camera, now / 1000, craft.position)
   renderer.render(scene, camera)

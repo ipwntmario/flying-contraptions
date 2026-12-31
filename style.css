@@ -20,6 +20,175 @@
     sans-serif;
   color: #fbf7ee;
 }
+
+#options {
+  right: var(--pad);
+  bottom: calc(var(--pad) + 78px);
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  width: 198px;
+  border-radius: 10px;
+}
+#options button {
+  color: #e8edf1;
+  gap: 7px;
+  flex: 1;
+  min-height: 34px;
+  font-size: 14px;
+}
+#options button:hover {
+  background: #ffffff17;
+}
+#options button svg {
+  width: 17px;
+  height: 17px;
+}
+#options #film[aria-pressed='true'] {
+  color: #302211;
+  background: var(--gold);
+}
+#crew {
+  bottom: var(--pad);
+  left: var(--pad);
+  padding: 12px 16px;
+  color: var(--light);
+  font: 600 18px 'Barlow Condensed';
+  letter-spacing: 0.45px;
+}
+.outcome {
+  font-weight: 700;
+  margin: 11px 0 3px;
+}
+#reel {
+  position: absolute;
+  inset: var(--bar) 0 0;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 8px #201812,
+    inset 0 0 120px 25px #190e09a6;
+}
+#reel:before {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  border: 26px solid #21170e;
+  border-radius: 6%;
+  background: radial-gradient(ellipse, transparent 52%, #29170766);
+}
+#grain {
+  width: 100%;
+  height: 100%;
+  opacity: 0.7;
+}
+.showFilm #view {
+  filter: grayscale(1) sepia(0.78) contrast(1.1) brightness(0.98);
+}
+.showFilm header,
+.showFilm #flight {
+  filter: sepia(0.72);
+}
+.showFilm #flight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.showFilm #flight > * {
+  pointer-events: auto;
+}
+.showFilm #gauges,
+.showFilm #play,
+.showFilm #result,
+.showFilm #crew,
+#credit {
+  background: linear-gradient(145deg, #302619f5, #120f0cf5);
+  border: 1px solid #ddc59b;
+  outline: 1px solid #c8ac7966;
+  outline-offset: -5px;
+  color: #ffebc6;
+}
+.showFilm #result h1,
+.showFilm #crew {
+  font-family: Georgia, serif;
+}
+#credit {
+  position: absolute;
+  bottom: 14%;
+  left: 50%;
+  translate: -50%;
+  text-align: center;
+  font:
+    bold clamp(21px, 2.4vw, 39px) Georgia,
+    serif;
+  white-space: nowrap;
+  box-shadow: 0 4px 20px #190c0766;
+  padding: 14px 50px 18px;
+}
+#credit small,
+#credit em {
+  display: block;
+  font:
+    italic 0.55em Georgia,
+    serif;
+  letter-spacing: 0.4px;
+}
+#credit small {
+  margin-bottom: 6px;
+}
+#credit em {
+  margin-top: 6px;
+}
+@media (max-width: 1160px) {
+  #options {
+    width: 156px;
+    bottom: calc(var(--pad) + 68px);
+    gap: 0;
+  }
+  #options button {
+    font-size: 13px;
+    padding: 0 4px;
+    gap: 4px;
+  }
+}
+@media (max-width: 800px) {
+  #options {
+    width: auto;
+    bottom: calc(var(--pad) + 55px);
+  }
+  #crew {
+    bottom: calc(var(--pad) + 66px);
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+  #flight:has(#loads:not([hidden])) #crew {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  #options {
+    right: 10px;
+    bottom: 238px;
+  }
+  #crew {
+    top: calc(var(--bar) + 95px);
+    bottom: auto;
+    left: 50%;
+    translate: -50% 0;
+    white-space: nowrap;
+  }
+  #balance {
+    bottom: 282px;
+  }
+  #credit {
+    padding: 14px 24px 16px;
+    bottom: 17%;
+  }
+  #result {
+    bottom: 12%;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -602,6 +771,27 @@ dialog::backdrop {
 .danger {
   color: #ff967d;
 }
+#save-options {
+  margin-top: 20px;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+#save-options summary {
+  cursor: pointer;
+  color: var(--mute);
+  font-weight: 600;
+}
+#save-options summary:hover {
+  color: var(--light);
+}
+#confirm-reset {
+  border-color: #ff967d7d;
+  background: #762c23;
+  color: #fff4eb;
+}
+#confirm-reset:hover {
+  background: #99392b;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -1033,5 +1223,44 @@ td svg.lucide {
   }
   #tools button {
     width: 26px;
+  }
+}
+@media (max-width: 660px) {
+  #balance {
+    bottom: 285px;
+  }
+  #toast {
+    bottom: 290px;
+  }
+  #parts[hidden] ~ #options {
+    bottom: 64px;
+  }
+  #credit {
+    max-width: 94vw;
+    white-space: normal;
+  }
+}
+@media (max-height: 560px) {
+  #credit {
+    padding: 9px 24px;
+    bottom: 63px;
+    font-size: 20px;
+  }
+  #credit small,
+  #credit em {
+    font-size: 12px;
+  }
+  #result {
+    bottom: 6%;
+    padding: 12px;
+  }
+  #result .actions {
+    margin-top: 8px;
+  }
+  #result h1 {
+    font-size: 28px;
+  }
+  #result .outcome {
+    margin-top: 5px;
   }
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { catalog, rotation } from './physics.js'
+import { catalog, rotation, batHeight, batChord, batSweep, deckWidth } from './physics.js'
 export const V = T.Vector3,
   PI = Math.PI
 const geo = new Map(),
@@ -160,6 +160,101 @@ function fabric(k, id) {
 }
 function build(id) {
   const k = new Kit()
+  if (id === 'cage') {
+    for (const x of [-0.49, 0.49]) {
+      k.ring(bark, [x, 0, 0], 1.95, 0.036, aroundX, [3 / 1.95, 1, 1])
+      for (const z of [-1.3, 1.3]) k.rod(wood, [x, -1.76, z], [x, 1.76, z], 0.038)
+    }
+    for (let i = -2; i <= 2; i++) {
+      const y = i * 0.76,
+        z = deckWidth(i) / 2
+      for (const s of [-1, 1]) {
+        k.rod(bark, [-0.52, y, z * s], [0.52, y, z * s], 0.045)
+        k.rod(brass, [0.5 * s, y, -z], [0.5 * s, y, z], 0.025)
+      }
+      for (let j = 0; j < 12; j++) {
+        const a = -z + (j * z) / 6,
+          b = a + z / 6
+        const col = j === 0 || j === 11 ? red : j % 2 ? linen : white
+        k.quad(col, [-0.53, y, a], [0, y + 0.055, a], [0, y + 0.055, b], [-0.53, y, b])
+        k.quad(col, [0.53, y, a], [0, y + 0.055, a], [0, y + 0.055, b], [0.53, y, b])
+      }
+    }
+  }
+  if (id === 'bat')
+    for (const s of [-1, 1]) {
+      const tip = (i, t) => [
+        batSweep(i) + (t - 0.5) * batChord(i),
+        batHeight(i) + Math.sin(PI * t) * 0.112 * (1 - i),
+        4 * s * i,
+      ]
+      for (let j = 0; j < 40; j++) {
+        const u = j / 40,
+          v = (j + 1) / 40
+        for (let i = 0; i < 4; i++) {
+          const t = i / 4,
+            b = (i + 1) / 4
+          k.quad(
+            i === 3 ? 0x8b4432 : j % 8 < 4 ? 0xc86a38 : 0xd67b40,
+            tip(u, t),
+            tip(v, t),
+            tip(v, b),
+            tip(u, b),
+          )
+          if (j % 8 === 0) k.rod(brass, tip(u, t), tip(u, b), 0.024)
+        }
+        for (const i of [0, 1]) k.rod(bark, tip(u, i), tip(v, i), i ? 0.038 : 0.022)
+      }
+    }
+  if (id === 'screw' || id === 'parasol') {
+    k.rod(wood, [0, -1.4, 0], [0, 1.44, 0], 0.079, 0.041)
+    k.ball(brass, [0, 1.43, 0], [0.092, 0.092, 0.092])
+    k.rod(brass, [0, -1.4, 0], [0, -1.2, 0], 0.15)
+    if (id === 'screw') {
+      const p = (t, f) => [
+        Math.cos(PI * 3 * t) * f * (2 - 1.4 * t),
+        -0.61 + 1.96 * t - 0.18 * f,
+        Math.sin(PI * 3 * t) * f * (2 - 1.4 * t),
+      ]
+      for (let i = 0; i < 72; i++) {
+        const t = i / 72,
+          u = (i + 1) / 72
+        k.quad(i % 12 < 6 ? white : linen, p(t, 0), p(t, 1), p(u, 1), p(u, 0))
+        k.rod(bark, p(t, 1), p(u, 1), 0.028)
+        if (i % 6 === 0) k.rod(wood, p(t, 0), p(t, 1), 0.022)
+        if (i % 12 === 0) k.rod(steel, p(t, 1), [0, 1.4, 0], 0.011)
+      }
+      k.ring(wood, [0, -1.13, 0], 0.83, 0.059, flat)
+      for (const x of [-1, 1]) k.rod(brass, [0, -0.43, 0], [x * 0.82, -1.13, 0], 0.039)
+    } else {
+      const p = (i, r) => [
+        2.5 * r * Math.cos((i * PI) / 8),
+        1.4 - 0.97 * r * r,
+        2.5 * r * Math.sin((i * PI) / 8),
+      ]
+      for (let i = 0; i < 16; i++) {
+        for (let j = 0; j < 5; j++) {
+          const a = j / 5,
+            b = (j + 1) / 5
+          k.quad(i % 2 ? red : white, p(i, a), p(i, b), p(i + 1, b), p(i + 1, a))
+          k.rod(wood, p(i, a), p(i, b), 0.018)
+        }
+        k.rod(steel, [0, 0, 0], p(i, 0.72), 0.017)
+        k.ball(gold, p(i, 1), [0.055, 0.055, 0.055])
+      }
+    }
+  }
+  if (id === 'rocket') {
+    k.rod(red, [-0.74, 0, 0], [0.48, 0, 0], 0.176, 0.176, 18)
+    k.rod(steel, [-0.86, 0, 0], [-0.7, 0, 0], 0.2, 0.1)
+    k.rod(brass, [0.47, 0, 0], [0.86, 0, 0], 0.22, 0, 18)
+    for (const x of [-0.64, -0.34, -0.04, 0.26])
+      k.rod(white, [x, 0, 0], [x + 0.13, 0, 0], 0.18, 0.18, 18)
+    for (let i = 0; i < 4; i++) {
+      const p = (x, r) => [x, r * Math.sin((i * PI) / 2), r * Math.cos((i * PI) / 2)]
+      k.tri(red, p(-0.8, 0.35), p(-0.72, 0.157), p(-0.19, 0.16))
+    }
+  }
   if (['wing', 'tail', 'short'].includes(id)) fabric(k, id)
   if (id === 'fuselage') {
     const stations = [
@@ -332,8 +427,77 @@ function build(id) {
   return k.mesh()
 }
 const prefabs = {}
+let pilot, plume
+function aviator() {
+  const suit = 0x513124,
+    skin = 0xe8a166,
+    cap = 0x552c17
+  const body = new Kit(),
+    face = new Kit(),
+    arm = new Kit()
+  body.ball(suit, [0, 0.584, 0], [0.194, 0.25, 0.214], 2)
+  body.rod(0xb82b1b, [0, 0.699, 0], [0, 0.788, 0], 0.202, 0.166, 24)
+  body.ring(red, [0, 0.756, 0], 0.174, 0.033, flat)
+  body.ball(red, [-0.188, 0.741, 0.066], [0.099, 0.075, 0.078])
+  body.quad(red, [-0.19, 0.79, 0.06], [-0.21, 0.69, 0.06], [-0.72, 0.745, 0.23], [-0.83, 0.866, 0.23])
+  body.rod(suit, [0, 0.61, -0.175], [0.246, 0.525, -0.18], 0.089, 0.065)
+  body.ball(wood, [0.267, 0.539, -0.164], [0.084, 0.071, 0.064])
+  // Head centred on its own neck pivot, looking along the fuselage.
+  face.ball(skin, [0, 0, 0], [0.21, 0.239, 0.207], 4)
+  face.ball(cap, [-0.049, 0.066, 0], [0.219, 0.227, 0.229], 3)
+  face.ball(skin, [0.21, -0.019, 0], [0.067, 0.056, 0.061], 2)
+  face.ball(0x4b211c, [0.175, -0.12, 0], [0.024, 0.061, 0.096], 2)
+  face.ball(white, [0.195, -0.095, 0], [0.012, 0.026, 0.071], 2)
+  face.ball(0xd95342, [0.178, -0.152, 0], [0.012, 0.021, 0.056], 1)
+  face.ring(wood, [-0.02, 0.13, 0], 0.201, 0.032, flat)
+  face.rod(brass, [0.163, 0.178, -0.093], [0.163, 0.178, 0.093], 0.019)
+  for (let s of [-1, 1]) {
+    const z = s * 0.083
+    face.ball(cap, [-0.052, -0.016, s * 0.194], [0.128, 0.169, 0.052], 2)
+    face.rod(brass, [-0.058, 0, 0.225 * s], [-0.058, 0, 0.252 * s], 0.077, 0.077, 20)
+    face.ball(bark, [-0.058, 0, 0.252 * s], [0.054, 0.054, 0.022])
+    face.ball(0xfff7dc, [0.184, 0.035, z], [0.034, 0.052, 0.044], 3)
+    face.ball(0x16131b, [0.214, 0.037, z], [0.016, 0.031, 0.021], 2)
+    face.ball(0xffffff, [0.23, 0.051, z - 0.005], [0.006, 0.008, 0.008])
+    face.rod(cap, [0.199, 0.11, z * 0.55], [0.158, 0.089, z * 1.54], 0.013, 0.009)
+    face.ball(0x492118, [0.202, -0.066, z * 0.69], [0.032, 0.032, 0.074], 2)
+    face.rod(0x492118, [0.19, -0.073, z * 1.05], [0.193, -0.028, z * 2], 0.032, 0.006)
+    face.ring(brass, [0.155, 0.185, z * 1.09], 0.077, 0.017, aroundX)
+    face.ball(0x295667, [0.154, 0.185, z * 1.09], [0.023, 0.075, 0.075], 2)
+    face.ball(0xa9e3dc, [0.177, 0.208, z * 1.09 + 0.02], [0.005, 0.011, 0.029])
+  }
+  arm.rod(suit, [0, 0.64, 0.153], [0.204, 0.544, 0.325], 0.089, 0.079)
+  arm.rod(suit, [0.204, 0.544, 0.325], [0.34, 0.776, 0.372], 0.083, 0.071)
+  arm.rod(wood, [0.293, 0.7, 0.359], [0.348, 0.794, 0.382], 0.089, 0.074)
+  arm.ball(wood, [0.39, 0.845, 0.38], [0.098, 0.08, 0.059], 2)
+  for (let i = 0; i < 4; i++)
+    arm.ball(0xb3612a, [0.434, 0.904 - i * 0.039, 0.405], [0.057, 0.026, 0.047], 2)
+  arm.rod(wood, [0.35, 0.86, 0.39], [0.309, 0.986, 0.38], 0.052, 0.035)
+  arm.ball(wood, [0.309, 0.986, 0.38], [0.035, 0.035, 0.035])
+  const torso = body.mesh(),
+    head = face.mesh()
+  head.name = 'pilot-head'
+  head.position.y = 0.982
+  head.rotation.y = -0.52
+  torso.name = 'pilot'
+  torso.position.x = -1.195
+  torso.add(head, arm.mesh())
+  return torso
+}
 export function model(p) {
   const m = (prefabs[p.id] ??= build(p.id)).clone()
+  if (p.id === 'fuselage') m.add((pilot ??= aviator()).clone())
+  if (p.id === 'rocket') {
+    if (!plume) {
+      const k = new Kit()
+      k.rod(0xff922a, [-0.84, 0, 0], [-1.68, 0, 0], 0.17, 0)
+      k.rod(0xffef73, [-0.87, 0, 0], [-1.26, 0, 0], 0.183, 0.02)
+      plume = k.mesh(new T.MeshBasicMaterial({ vertexColors: true }))
+    }
+    const flame = plume.clone()
+    flame.visible = false
+    m.add(flame)
+  }
   m.position.set(...p.p)
   m.quaternion.copy(rotation(p))
   if (p.id === 'prop') m.rotateX(-1.06)
