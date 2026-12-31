@@ -1,0 +1,24 @@
+{
+  "name": "flying-contraptions",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node standalone.js",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.2",
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "lucide": "^1.98.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.58.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  }
+}
