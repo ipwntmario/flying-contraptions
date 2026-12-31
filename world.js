@@ -139,7 +139,8 @@ export function world(scene) {
         7,
       )
   }
-  const summit = H - 1.18,
+  // The top cone of a 10 m pine reaches 1.02 times its height.
+  const summit = H - 10.8,
     forest = []
   function cliff(k, x, z, r, h, trees, near = false) {
     const n = near ? 66 : 26
@@ -248,10 +249,72 @@ export function world(scene) {
           deck.rod(rope, pt(j / 8), pt((j + 1) / 8), 0.033, 0.033, 6)
         }
     }
+    deck.box(0x5e331e, [-4.5, -0.73, 5.7 * s], [19.35, 0.48, 0.38])
     for (let x of [-3.7, 0.18, 4.1]) {
       deck.box(0x5e331e, [x, -H / 2, 5.7 * s], [0.61, H, 0.61])
       deck.rod(0x704529, [x, -6, 5.7 * s], [x - 5, -0.36, 5.7 * s], 0.34, 0.34, 5)
     }
+  }
+  // Rear trestles stand on stone shoes on the summit. All Y values here
+  // are relative to the top of the turntable.
+  const ground = summit - H,
+    oak = 0x724121,
+    rail = 0xc6894c
+  function footing(x, z, top, width) {
+    deck.box(0x77736b, [x, ground + 0.14, z], [width + 0.24, 0.32, width + 0.24])
+    deck.box(oak, [x, (ground + top) / 2, z], [width, top - ground, width])
+    deck.box(iron, [x, ground + 0.4, z], [width + 0.04, 0.15, width + 0.04])
+  }
+  for (const x of [-13.55, -9]) {
+    deck.box(oak, [x, -1.12, 0], [0.5, 0.48, 13.3])
+    for (const z of [-5.7, 0, 5.7]) footing(x, z, -1, 0.52)
+    for (const s of [-1, 1]) {
+      deck.rod(oak, [x, ground + 0.6, 0], [x, -1.25, 5.7 * s], 0.22, 0.22, 4)
+      deck.rod(oak, [x, ground + 0.6, 5.7 * s], [x, -1.25, 0], 0.22, 0.22, 4)
+      deck.box(iron, [x, -1.59, 5.7 * s], [0.56, 0.23, 0.56])
+    }
+  }
+  for (const z of [-5.7, 5.7]) {
+    deck.rod(oak, [-13.55, ground + 0.6, z], [-9, -1.25, z], 0.23, 0.23, 4)
+    deck.rod(oak, [-9, ground + 0.6, z], [-13.55, -1.25, z], 0.23, 0.23, 4)
+  }
+  // Two flights run straight down the cemetery's clear central aisle.
+  // Leave one final step from the last tread onto the grass.
+  const rise = (-0.18 - ground) / 57,
+    run = 0.29,
+    landing = 1.45
+  for (let flight = 0; flight < 2; flight++) {
+    const x = -14.164 - flight * (28 * run + landing),
+      y = -0.18 - flight * 28 * rise
+    const step = (i, z, lift) => [x - i * run, y - i * rise + lift, z]
+    for (let i = 1; i <= 28; i++)
+      deck.box(timber[i % timber.length], step(i - 0.5, 0, -rise / 2 - 0.05), [run + 0.012, 0.1, 1.46])
+    for (const z of [-0.65, 0.65]) {
+      for (const lift of [-0.27, 0.85])
+        deck.rod(
+          lift < 0 ? oak : rail,
+          step(0, z, lift),
+          step(28, z, lift),
+          lift < 0 ? 0.17 : 0.073,
+          undefined,
+          6,
+        )
+      for (let i = 0; i <= 28; i += 4) deck.box(oak, step(i, z, 0.29), [0.1, 1.18, 0.1])
+      for (const i of [7, 14, 21]) footing(x - i * run, z, y - i * rise - 0.2, 0.17)
+      if (!flight) {
+        const end = x - 28 * run
+        deck.rod(rail, step(28, z, 0.85), [end - landing, y - 28 * rise + 0.85, z], 0.073)
+        for (const dx of [0, landing]) footing(end - dx, z, y - 28 * rise - 0.1, 0.21)
+        deck.box(oak, [end - landing / 2, y - 28 * rise - 0.23, z], [landing, 0.23, 0.19])
+      }
+    }
+    if (!flight)
+      for (let i = 0; i < 5; i++)
+        deck.box(
+          timber[i],
+          [x - 28 * run - (i + 0.5) * run, y - 28 * rise - 0.065, 0],
+          [run - 0.006, 0.13, 1.46],
+        )
   }
   for (let i = 0; i < 5; i++) {
     const x = -8 - (i % 2) * 1.32,
@@ -334,6 +397,7 @@ export function world(scene) {
     const plots = cemetery(lost),
       hill = new Kit()
     for (const tree of forest) {
+      if (tree.x > -36 && Math.abs(tree.z) < 1 + tree.h * 0.23) continue
       if (clearForTree(plots, tree)) pine(hill, tree.x, summit - 0.08, tree.z, tree.h, tree.shade)
     }
     monuments(hill, plots, summit)
