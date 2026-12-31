@@ -42,10 +42,21 @@ import {
   RotateCcw,
 } from 'lucide'
 import { assemble, model, V } from './models.js'
-import { presets, Flight, catalog, mounts, properties, DT, H, RAD, rotation } from './physics.js'
+import {
+  presets,
+  Flight,
+  catalog,
+  mounts,
+  properties,
+  rocketChannels,
+  H,
+  RAD,
+  rotation,
+} from './physics.js'
 import { world } from './world.js'
-import { Axis3d, Crosshair, Waves, Wheat, Film } from 'lucide'
-import { oddities, screwAngle } from './physics.js'
+import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
+import { partNotes, screwAngle } from './physics.js'
+import { markRockets, positionLabels, setupControls, updateControls } from './flight-controls.js'
 import { FlightView, volunteer, filmGrain } from './presentation.js'
 import pianoURL from './ragtime.mp3?inline'
 const $ = (q) => document.querySelector(q),
@@ -57,6 +68,8 @@ const icons = () =>
       Waves,
       Wheat,
       Film,
+      Fuel,
+      Rocket,
       Crosshair,
       Hammer,
       Warehouse,
@@ -346,6 +359,7 @@ for (const [id, [label, mass]] of Object.entries(catalog)) {
   el.className = 'part'
   el.dataset.id = id
   el.title = 'Add ' + label.toLowerCase() + ' · ' + mass + ' kg'
+  if (partNotes[id]) el.title += ' · ' + partNotes[id]
   el.innerHTML = icon('plus') + '<img draggable="false" alt="" src="' + img + '">' + label
   el.onclick = () => addPart(id)
   el.draggable = true
@@ -430,7 +444,13 @@ function addPart(id, pos) {
     const p = copy(mounts[id])
     if (pos) p.p = pos
     else if (!build.parts.length) p.p = [0, 0, 0]
-    else if (
+    else if (id === 'remote') {
+      // Alternate sides under the wing so a pair balances at its default mounts.
+      const count = rocketChannels(build.parts).size
+      const hasWing = build.parts.some((t) => catalog[t.id][5] === 1)
+      if (!hasWing) p.p[1] = 0
+      p.p[2] = (count % 2 ? -1 : 1) * ((hasWing ? p.p[2] : 0.67) + 0.55 * (Math.floor(count / 2) % 5))
+    } else if (
       id === 'wing' &&
       !build.parts.some((b) => b.id === 'wing' && b.p[1] > 1) &&
       build.parts.some((b) => b.id === 'wing')
@@ -490,7 +510,7 @@ function tool(m) {
     toast('Select a part on your machine to ' + (m === 'rotate' ? 'rotate' : 'move') + ' it')
 }
 function stats() {
-  const { mass, area, com, power } = properties(build.parts)
+  const { mass, area, com, power, fuelCapacity } = properties(build.parts)
   $('#mass').classList.toggle('active', showBalance)
   $('#balance').hidden = !showBalance || !mass
   $('#balance').innerHTML =
@@ -509,6 +529,7 @@ function stats() {
     ['layers', 'Parts', build.parts.length],
     ['weight', 'Mass', mass + ' kg'],
     ['plane', 'Wing area', area.toFixed(1) + ' m²'],
+    ...(power ? [['fuel', 'Fuel', Number(fuelCapacity.toFixed(1)) + ' s']] : []),
   ]
     .map(([i, n, v]) => '<div>' + icon(i) + n + '<b>' + v + '</b></div>')
     .join('')
@@ -522,6 +543,7 @@ function rebuild() {
   gizmo.detach()
   craft.clear()
   aircraft = assemble(build.parts)
+  markRockets(aircraft, rocketChannels(build.parts))
   craft.add(aircraft, balance)
   craft.quaternion.identity()
   craft.position.setScalar(0)
@@ -559,6 +581,7 @@ function select(i) {
     el.innerHTML =
       '<div class="heading"><h3>' +
       label +
+      (p.id === 'remote' ? ' #' + rocketChannels(build.parts).get(i) : '') +
       '</h3>' +
       btn('deselect', 'x', 'Deselect') +
       '</div><span class="cap">' +
@@ -568,7 +591,7 @@ function select(i) {
       '</span><div class="inputs"></div><p>Drag the ' +
       (mode === 'translate' ? 'arrows' : 'rings') +
       ' or enter values. ' +
-      (oddities[p.id] || 'All parts are rigidly joined.') +
+      (partNotes[p.id] || 'All parts are rigidly joined.') +
       '</p>'
     $('#deselect').onclick = () => select(-1)
     const move = mode === 'translate',
@@ -895,6 +918,7 @@ $('#help').onclick = () => {
 <p><b>1 · Choose a machine.</b> Add to your starting fuselage, open a premade design in the Hangar or use New build to start empty. Edits save automatically in this browser.</p>
 <p><b>2 · Fit the parts.</b> Click to add at a standard mount or drag a part onto the center plane. Select any part, then use Move (G) or Rotate (R). Drag the colored handles or type exact values. D duplicates, Delete removes, F resets the view.</p>
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. All parts act as one rigid body, even across gaps. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
+<p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
 <p><b>4 · Launch.</b> Meadow and Film are on by default. Click Meadow to fly above the ocean or switch off Film for the chase camera. Every design gets a 4 m/s push from the 120 m cliff. Straight-line horizontal distance to first contact counts.</p>
 <p><b>5 · Meet the volunteers.</b> Fit a fuselage to bring a pilot. An uncontrolled landing leaves a memorial on the hill. See the Flight Log for names and outcomes. Open Oddities in the parts list for the more adventurous inventions.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
@@ -1005,6 +1029,11 @@ $('#sound').onclick = () => {
 }
 document.addEventListener('visibilitychange', sounds)
 let director
+const readings = all('#gauges b')
+function fireRocket(channel) {
+  if (!flight || paused || director.intro || dialog.open || !flight.fireRocket(channel)) return
+  follow()
+}
 function launch() {
   if (!build.parts.length) return
   if (build.id === null) persist()
@@ -1021,6 +1050,7 @@ function launch() {
   flight.film = !!db.film
   flight.dry = !!db.dry
   director = new FlightView(flight, flight.film, pilot)
+  setupControls(flight, fireRocket)
   $('#hangar').disabled = true
   $('#hangar').title = 'Return to the workshop to change machines'
   $('#reel').hidden = !flight.film
@@ -1086,7 +1116,10 @@ function follow() {
       aircraft.children[i].quaternion
         .copy(rotation(p))
         .multiply(new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), screwAngle(time)))
-    if (p.id === 'rocket') aircraft.children[i].children[0].visible = !intro && !f.done && time < 3
+    if (p.id === 'rocket' || p.id === 'remote') {
+      const channel = f.channels.get(i) ?? 0
+      aircraft.children[i].children[0].visible = !intro && !f.done && f.burnRemaining(channel) > 0
+    }
     const prop = director.propellers.get(i)
     if (prop)
       aircraft.children[i].quaternion
@@ -1115,6 +1148,7 @@ function follow() {
   $('#credit').hidden = !intro
   $('#gauges').hidden = !!intro
   $('#crew').hidden = !!intro || f.done
+  updateControls(f, intro, paused)
   $('#forces').disabled = !!intro
   if (intro) {
     vectors.visible = false
@@ -1122,14 +1156,10 @@ function follow() {
     return
   }
   displayForces()
-  $('#gauges').innerHTML = [
-    ['Distance', metres(f.distance)],
-    ['Altitude', metres(f.done ? 0 : f.pos.y)],
-    ['Speed', f.vel.length().toFixed(1) + ' m/s'],
-    ['Time', f.time.toFixed(1) + ' s'],
-  ]
-    .map(([n, v]) => '<div><span class="cap">' + n + '</span><b>' + v + '</b></div>')
-    .join('')
+  readings[0].textContent = metres(f.distance)
+  readings[1].textContent = metres(f.done ? 0 : f.pos.y)
+  readings[2].textContent = f.vel.length().toFixed(1) + ' m/s'
+  readings[3].textContent = f.time.toFixed(1) + ' s'
 }
 function land() {
   const f = flight,
@@ -1182,6 +1212,7 @@ $('#launch').onclick = launch
 $('#back').onclick = workshop
 $('#pause').onclick = () => {
   paused = !paused
+  updateControls(flight, director.intro, paused)
   sounds()
   $('#pause').innerHTML = icon(paused ? 'play' : 'pause')
   $('#pause').title = paused ? 'Resume' : 'Pause'
@@ -1205,6 +1236,7 @@ window.addEventListener('keydown', (e) => {
   if (dialog.open || e.target.matches('input,select') || gizmo.dragging) return
   const k = e.key.toLowerCase()
   if (flight) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && /^[1-9]$/.test(k)) fireRocket(Number(k))
     if (k === ' ' && !flight.done) {
       e.preventDefault()
       $('#pause').click()
@@ -1265,5 +1297,6 @@ function animate(now) {
   sounds()
   env.update(camera, now / 1000, craft.position)
   renderer.render(scene, camera)
+  positionLabels(camera, !!director?.intro || !!flight?.done)
 }
 requestAnimationFrame(animate)

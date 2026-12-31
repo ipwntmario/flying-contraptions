@@ -8,6 +8,7 @@
   </head>
   <body>
     <canvas id="view" aria-label="3D workshop and flight view"></canvas>
+    <div id="rocket-labels" aria-hidden="true"></div>
     <div id="reel" hidden>
       <canvas id="grain"></canvas>
       <div id="credit"></div>
@@ -81,7 +82,21 @@
       <button id="launch" class="primary"><i data-lucide="plane-takeoff"></i>Launch</button>
     </main>
     <section id="flight" hidden>
-      <div id="gauges" class="panel"></div>
+      <div id="gauges" class="panel">
+        <div><span class="cap">Distance</span><b></b></div>
+        <div><span class="cap">Altitude</span><b></b></div>
+        <div><span class="cap">Speed</span><b></b></div>
+        <div><span class="cap">Time</span><b></b></div>
+        <section id="fuel" hidden>
+          <span class="cap"><i data-lucide="fuel"></i>Fuel</span>
+          <span id="fuel-bar" role="meter" aria-label="Engine fuel remaining" aria-valuemin="0"></span>
+          <output id="fuel-time"></output>
+        </section>
+      </div>
+      <section class="panel" id="rockets" aria-label="Remote rockets" hidden>
+        <div class="cap"><i data-lucide="rocket"></i>Remote rockets</div>
+        <div id="triggers"></div>
+      </section>
       <div class="panel" id="crew"></div>
       <div id="loads" class="panel" hidden></div>
       <div id="play" class="panel">

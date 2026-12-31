@@ -98,6 +98,7 @@
   pointer-events: auto;
 }
 .showFilm #gauges,
+.showFilm #rockets,
 .showFilm #play,
 .showFilm #result,
 .showFilm #crew,
@@ -836,6 +837,137 @@ td svg.lucide {
 #gauges {
   padding: 15px 0;
   white-space: nowrap;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+}
+#fuel {
+  grid-column: 1 / -1;
+  margin: 11px 21px 0;
+  border-top: 1px solid var(--edge);
+  padding-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--gold);
+}
+#fuel.reserve {
+  color: #ff9170;
+}
+#fuel .cap,
+#rockets .cap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#fuel svg,
+#rockets svg {
+  width: 17px;
+  height: 17px;
+  color: var(--gold);
+}
+#fuel-time {
+  font: 500 14px 'IBM Plex Mono';
+  min-width: 6ch;
+  text-align: right;
+}
+#fuel-bar {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  height: 11px;
+}
+#fuel-bar > span {
+  flex-basis: 0;
+  background: #030b1180;
+  box-shadow: 0 0 0 1px #ffdfab50;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#fuel-bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: currentColor;
+}
+#rockets {
+  right: var(--pad);
+  bottom: var(--pad);
+  padding: 14px;
+}
+#rockets .cap {
+  margin-bottom: 10px;
+}
+#triggers {
+  display: grid;
+  gap: 7px;
+  max-height: 42vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#triggers button {
+  padding: 8px 12px;
+  background: linear-gradient(#ffdc86, #ffba46);
+  color: var(--ink);
+  font: 700 18px 'Barlow Condensed';
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  justify-content: start;
+}
+#triggers button span {
+  flex: 1;
+}
+#triggers button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+#triggers b,
+#rocket-labels span {
+  background: #142738;
+  border-radius: 50%;
+  color: var(--light);
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  font: 700 15px Barlow;
+}
+#triggers button[data-state='burning'] {
+  opacity: 1;
+  color: var(--light);
+  background: linear-gradient(to right, #b44524 var(--burn), #5c2616 var(--burn));
+}
+#triggers button[data-state='spent'] {
+  opacity: 0.7;
+  color: #c9d4d8;
+  background: #ffffff16;
+}
+#rocket-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#rocket-labels span {
+  position: absolute;
+  border: 2px solid var(--gold);
+  box-shadow: 0 2px 5px #0006;
+}
+#rocket-labels span:before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 2px;
+  height: calc(var(--stem) - 10px);
+  background: var(--gold);
+  box-shadow: 0 0 2px #0008;
+}
+#rocket-labels span[data-state='burning'] {
+  background: #be421d;
+}
+#rocket-labels span[data-state='spent'] {
+  opacity: 0.48;
+}
+.showFilm #rocket-labels {
+  filter: sepia(0.72);
 }
 #gauges div {
   padding: 0 25px;
@@ -949,7 +1081,10 @@ td svg.lucide {
 }
 @media (max-width: 980px) {
   #loads {
-    top: calc(var(--bar) + 115px);
+    top: calc(var(--bar) + 145px);
+  }
+  #rockets {
+    bottom: calc(var(--pad) + 65px);
   }
 }
 @media (max-width: 800px) {
@@ -1229,6 +1364,36 @@ td svg.lucide {
   #balance {
     bottom: 285px;
   }
+  #fuel {
+    margin: 9px 12px 0;
+    gap: 8px;
+    padding-top: 7px;
+  }
+  #fuel-time {
+    font-size: 12px;
+  }
+  #gauges:has(#fuel:not([hidden])) ~ #crew {
+    top: calc(var(--bar) + 126px);
+  }
+  #rockets {
+    padding: 10px;
+    bottom: 76px;
+    max-width: calc(100vw - 20px);
+  }
+  #rockets .cap {
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+  #triggers {
+    max-height: min(25vh, 145px);
+  }
+  #triggers button {
+    font-size: 16px;
+    padding: 8px;
+  }
+  #rockets:not([hidden]) ~ #loads {
+    min-width: 115px;
+  }
   #toast {
     bottom: 290px;
   }
@@ -1238,6 +1403,18 @@ td svg.lucide {
   #credit {
     max-width: 94vw;
     white-space: normal;
+  }
+}
+@media (max-width: 375px) {
+  #gauges div {
+    padding: 0 5px;
+  }
+  #gauges b {
+    font-size: 12px;
+  }
+  #gauges .cap {
+    font-size: 9px;
+    letter-spacing: 0.7px;
   }
 }
 @media (max-height: 560px) {

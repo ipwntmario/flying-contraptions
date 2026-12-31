@@ -62,7 +62,7 @@ export class FlightView {
   advancePropellers() {
     if (!this.propellers.size) return
     const f = this.f
-    const power = enginePowerAt(f.time)
+    const power = enginePowerAt(f.time, f.fuelCapacity)
     const velocity = f.vel.clone().applyQuaternion(f.q.clone().invert())
     for (const prop of this.propellers.values()) {
       // Windmilling is visual only. Let the shaft coast toward a rate set by axial airspeed.

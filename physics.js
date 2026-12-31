@@ -2,8 +2,11 @@ import { Vector3 as V, Matrix3, Quaternion, Euler } from 'three'
 export const RAD = Math.PI / 180,
   H = 120,
   DT = 1 / 120
-// The last second of the engine's 18-second fuel supply is a gradual cut-off.
-export const enginePowerAt = (time) => Math.max(0, Math.min(1, 18 - time))
+export const ENGINE_SECONDS = 18,
+  ROCKET_SECONDS = 3
+// Taper over the last second of the combined supply, never between tanks.
+export const enginePowerAt = (time, capacity = ENGINE_SECONDS) =>
+  Math.max(0, Math.min(1, capacity - time))
 // Dimensions are forward, up and span in metres. drag is equivalent flat plate area (m²).
 export const catalog = {
   fuselage: ['Fuselage', 84, [5.9, 0.88, 0.89], [0.18, 2, 2], 'Frame'],
@@ -14,6 +17,8 @@ export const catalog = {
   rudder: ['Rudder', 6, [1.18, 1.52, 0.1], [0.03, 0.04, 0], 'Wings', 0],
   wheels: ['Landing gear', 19, [1.16, 1.2, 2.05], [0.21, 0.32, 0.32], 'Frame'],
   struts: ['Wing struts', 11, [0.96, 1.74, 7.25], [0.14, 0.08, 0.12], 'Frame'],
+  tank: ['Fuel tank', 12, [1.12, 0.48, 0.44], [0.065, 0.38, 0.38], 'Power'],
+  remote: ['RC rocket', 14, [1.72, 0.4, 0.4], [0.044, 0.46, 0.46], 'Power'],
   cage: ['Hoop wings', 46, [1.08, 3.9, 6], [0.39, 0, 0.34], 'Oddities', 1],
   bat: ['Bat wings', 23, [1.5, 0.72, 8], [0.13, 0, 0.1], 'Oddities', 1],
   screw: ['Aerial screw', 27, [4, 2.8, 4], [1.4, 5.4, 1.4], 'Oddities'],
@@ -96,13 +101,25 @@ export const mounts = {
   screw: part('screw', 0, 1.84),
   parasol: part('parasol', 0, 1.84),
   rocket: part('rocket', -0.95, -0.63),
+  tank: part('tank', 0.42, 0.72),
+  remote: part('remote', 0, -0.69, 1.85),
 }
-export const oddities = {
+export const partNotes = {
+  tank: 'Adds 18 seconds of fuel for one engine. Multiple powered propellers share this reserve.',
+  remote: 'Fire once in flight with its numbered button or number key. Burns for 3 seconds.',
   cage: 'Five canvas decks share the same air. Close spacing costs lift and adds drag.',
   bat: 'Swept, scalloped fabric wings. The arched tips change the direction of lift.',
   screw: 'Pedal drive for 14 seconds. A little upward thrust and a considerable twist.',
   parasol: 'Catches air on descent. Mount above the center of mass to slow and steady the fall.',
   rocket: 'Pushes along its axis for 3 seconds. Mount off center for a dramatic turn.',
+}
+// Channels follow the saved order of the parts. Rebuild after edits so controls and tags agree.
+export function rocketChannels(parts) {
+  const channels = new Map()
+  parts.forEach((p, i) => {
+    if (p.id === 'remote') channels.set(i, channels.size + 1)
+  })
+  return channels
 }
 const decks = [-2, -1, 0, 1, 2]
 export const deckWidth = (i) => 6 * Math.sqrt(1 - (0.39 * i) ** 2)
@@ -144,7 +161,9 @@ export function properties(parts) {
     contacts = [],
     power = 0
   const drivenProps = new Map()
-  for (const p of parts) {
+  const channels = rocketChannels(parts)
+  let tanks = 0
+  for (const [index, p] of parts.entries()) {
     const [, m, d, drag, , foil] = catalog[p.id],
       r = new V(...p.p).sub(com),
       q = rotation(p)
@@ -224,7 +243,8 @@ export function properties(parts) {
         }
       }
     }
-    if (p.id === 'rocket') samples.push({ r, a, rocket: true })
+    if (p.id === 'tank') tanks++
+    if (p.id === 'rocket' || p.id === 'remote') samples.push({ r, a, channel: channels.get(index) ?? 0 })
     if (p.id === 'screw') samples.push({ r, a: b, screw: true })
     if (p.id === 'parasol') samples.push({ r: r.clone().addScaledVector(b, 1), a: b, canopy: true })
     if (p.id === 'engine') {
@@ -251,6 +271,9 @@ export function properties(parts) {
     inverse: inertia.clone().invert(),
     contacts,
     power,
+    tanks,
+    fuelCapacity: power ? ENGINE_SECONDS * (1 + tanks / power) : 0,
+    channels,
     drivenProps,
   }
 }
@@ -266,7 +289,9 @@ export class Flight {
     this.vel = new V(4, 0, 0)
     this.q = new Quaternion()
     this.w = new V()
+    this.ticks = 0
     this.time = 0
+    this.ignitions = new Map([[0, 0]]) // Conventional skyrockets ignite on release.
     this.done = false
     this.force = new V()
     this.torque = new V()
@@ -278,6 +303,27 @@ export class Flight {
     }
     this.thrust = 0
     this.distance = 0
+  }
+  get fuelRemaining() {
+    return Math.max(0, this.fuelCapacity - this.time)
+  }
+  fireRocket(channel) {
+    if (
+      this.done ||
+      !Number.isInteger(channel) ||
+      channel < 1 ||
+      channel > this.channels.size ||
+      this.ignitions.has(channel)
+    )
+      return false
+    this.ignitions.set(channel, this.time)
+    return true
+  }
+  burnRemaining(channel, time = this.time) {
+    const start = this.ignitions.get(channel)
+    if (start === undefined || time < start) return 0
+    const remaining = ROCKET_SECONDS - (time - start)
+    return remaining < 1e-9 ? 0 : remaining
   }
   derivatives(q, vel, w, time) {
     const { pos, force: F, torque: T, loads } = this
@@ -304,19 +350,20 @@ export class Flight {
         f.copy(a).multiplyScalar(
           -0.5 * rho * Math.PI * 2.5 ** 2 * (normal < 0 ? 1.28 : 0.42) * normal * Math.abs(normal),
         )
-      } else if (s.screw || s.rocket) {
+      } else if (s.screw || s.channel !== undefined) {
         // Momentum theory for a 220 W pedal drive, derated for a leaky fabric helix.
         const shaft = 220 * Math.max(0, Math.min(1, 14 - time))
         const thrust = s.screw
           ? Math.cbrt(2 * rho * Math.PI * 4 * (shaft * 0.37) ** 2) /
             Math.hypot(1, Math.max(0, v.dot(a)) / 4)
-          : 720 * Math.max(0, Math.min(1, (3 - time) * 5))
+          : 720 * Math.min(1, this.burnRemaining(s.channel, time) * 5)
         if (s.screw) T.addScaledVector(a, -shaft / 9)
         f.copy(a).multiplyScalar(thrust)
         loads.Thrust.add(f)
       } else if (s.engine) {
-        // 32 kW shaft, static thrust limit and 18 seconds of fuel
-        const thrust = (2250 / Math.hypot(1, Math.max(0, a.dot(v)) / 10)) * enginePowerAt(time)
+        // 32 kW shaft, static thrust limit and a common auxiliary fuel supply.
+        const thrust =
+          (2250 / Math.hypot(1, Math.max(0, a.dot(v)) / 10)) * enginePowerAt(time, this.fuelCapacity)
         this.thrust += thrust
         f.copy(a).multiplyScalar(thrust)
         loads.Thrust.add(f)
@@ -364,10 +411,12 @@ export class Flight {
     rotate(midQ, w, DT / 2)
     const { dv, dw } = this.derivatives(midQ, midV, midW, this.time + DT / 2)
     pos.addScaledVector(midV, DT)
-    this.time += DT
+    this.time = ++this.ticks * DT
     rotate(q, midW, DT)
     vel.addScaledVector(dv, DT)
     w.addScaledVector(dw, DT)
+    // Report the cutoff itself in the instruments instead of the preceding midpoint.
+    if (this.thrust && this.time >= this.fuelCapacity) this.derivatives(q, vel, w, this.time)
     this.distance = Math.hypot(pos.x, pos.z)
     const up = Y.clone().applyQuaternion(q.clone().invert())
     let low = Infinity

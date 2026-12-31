@@ -14,6 +14,12 @@ Film presents a sepia newsreel with an original ragtime piano score. A fuselage 
 
 Hangar is locked during flight. Workshop returns to editing and ends an unfinished attempt without logging a distance. The Flight Log records the machine as launched, the pilot, location, outcome and distance. Each crewed crash adds a grave behind the launch deck and changes the sign to commemorate the latest pilot.
 
+## Fuel and remote rockets
+
+Choose **Power** in the parts filter. Each engine with an aligned propeller runs for 18 seconds. The flight instruments show the remaining time and a bar that drains with simulation time. A **Fuel tank** adds a segment, 12 kg and additional drag. One tank extends a single engine to 36 seconds or two working engines to 27 seconds each. Tank mass stays constant throughout the flight.
+
+An **RC rocket** waits for your signal. Each one gets a numbered tag in the workshop and a matching **Fire** button in flight. Numbers follow the order of the parts and update after removal. Fire them separately or together using the buttons or keys 1–9. Each rocket burns once for three seconds. An offset rocket also turns the aircraft. Retry resets the fuel and rockets. The original Skyrocket under Oddities still fires at launch.
+
 ## Oddities
 
 Choose Oddities in the Parts filter to find the five experiments.
@@ -37,6 +43,7 @@ Choose Oddities in the Parts filter to find the five experiments.
 | Ctrl+Z / Ctrl+Y | Undo or redo |
 | Escape | Deselect, close a dialog or return to the workshop |
 | Space in flight | Pause or resume |
+| 1–9 in flight | Fire the matching RC rocket |
 
 Local storage keeps designs, stars, archives, settings and the flight log under the current browser origin. Moving the standalone file or using a different browser or local server may give you a separate hangar. Clearing site data removes local saves. Archived designs can be restored. Permanently deleting a design leaves historical distances and landing markers intact.
 
@@ -46,7 +53,7 @@ To start over, open **Help (?) → Saved game data → Reset game** in the works
 
 Each launch starts at 120 m with 4 m/s forward speed in still air. Distance is horizontal displacement of the center of mass at first contact with the surface. The airframe is a rigid assembly. Even gaps are treated as rigid links, so you can freely try unconventional layouts. The model has six degrees of freedom and advances at 120 fixed steps per simulated second using a midpoint integrator and quaternion attitude updates. The chase camera and aircraft use the same interpolated position between simulation steps. Each part contributes mass, a rotated cuboid inertia tensor and a parallel-axis offset.
 
-Standard wing and tail forces use seven spanwise samples apiece. Local velocity includes rotation. The model estimates finite-wing lift slope, camber bias, induced drag, stall, pitching moment and downwash between overlapping wings. Long parts have distributed drag. The engine requires a propeller centered around 0.56 m ahead of it along its shaft. Power tapers off after 17 seconds and reaches zero at 18 seconds. The propeller coasts and windmills with airflow along its shaft during the glide. This animation adds no thrust.
+Standard wing and tail forces use seven spanwise samples apiece. Local velocity includes rotation. The model estimates finite-wing lift slope, camber bias, induced drag, stall, pitching moment and downwash between overlapping wings. Long parts have distributed drag. The engine requires a propeller centered around 0.56 m ahead of it along its shaft. Power tapers off in the last second of the combined fuel supply. The propeller coasts and windmills with airflow along its shaft during the glide. This animation adds no thrust.
 
 Use Forces in flight to see thrust, weight and the aerodynamic load decomposed into components along and perpendicular to the airspeed. Arrows originate at the center of mass and use square-root scaling for visibility. The listed values are in newtons. The physics applies each force at its own location.
 

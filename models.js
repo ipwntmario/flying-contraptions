@@ -244,15 +244,37 @@ function build(id) {
       }
     }
   }
-  if (id === 'rocket') {
-    k.rod(red, [-0.74, 0, 0], [0.48, 0, 0], 0.176, 0.176, 18)
+  if (id === 'tank') {
+    // Enamel fuel barrel with brass retaining straps, filler neck and sight glass.
+    const enamel = 0x357669
+    k.rod(enamel, [-0.38, 0, 0], [0.38, 0, 0], 0.21, 0.21, 24)
+    for (const s of [-1, 1]) {
+      k.ball(enamel, [s * 0.38, 0, 0], [0.18, 0.21, 0.21], 2)
+      k.ring(steel, [s * 0.31, 0, 0], 0.21, 0.021, aroundX)
+      k.ring(brass, [s * 0.31, 0, 0], 0.221, 0.016, aroundX)
+      k.box(steel, [s * 0.31, -0.18, 0], [0.09, 0.09, 0.35])
+      k.box(brass, [0, 0, s * 0.21], [0.37, 0.088, 0.02])
+      k.box(white, [0, 0, s * 0.226], [0.32, 0.05, 0.015])
+      for (let i = -2; i <= 2; i++) k.box(bark, [i * 0.06, 0.009, s * 0.236], [0.012, 0.032, 0.008])
+    }
+    k.rod(steel, [0.12, 0.18, 0], [0.12, 0.25, 0], 0.071)
+    k.rod(brass, [0.12, 0.24, 0], [0.12, 0.285, 0], 0.098, 0.098, 16)
+  }
+  if (id === 'rocket' || id === 'remote') {
+    const paint = id === 'remote' ? 0x166082 : red
+    k.rod(paint, [-0.74, 0, 0], [0.48, 0, 0], 0.176, 0.176, 18)
     k.rod(steel, [-0.86, 0, 0], [-0.7, 0, 0], 0.2, 0.1)
     k.rod(brass, [0.47, 0, 0], [0.86, 0, 0], 0.22, 0, 18)
     for (const x of [-0.64, -0.34, -0.04, 0.26])
       k.rod(white, [x, 0, 0], [x + 0.13, 0, 0], 0.18, 0.18, 18)
     for (let i = 0; i < 4; i++) {
       const p = (x, r) => [x, r * Math.sin((i * PI) / 2), r * Math.cos((i * PI) / 2)]
-      k.tri(red, p(-0.8, 0.35), p(-0.72, 0.157), p(-0.19, 0.16))
+      k.tri(paint, p(-0.8, 0.35), p(-0.72, 0.157), p(-0.19, 0.16))
+    }
+    if (id === 'remote') {
+      k.box(steel, [0.14, 0.17, 0], [0.27, 0.094, 0.13])
+      k.rod(brass, [0.13, 0.21, 0], [-0.09, 0.45, 0], 0.014)
+      k.ball(gold, [-0.09, 0.45, 0], [0.04, 0.04, 0.04])
     }
   }
   if (['wing', 'tail', 'short'].includes(id)) fabric(k, id)
@@ -487,7 +509,7 @@ function aviator() {
 export function model(p) {
   const m = (prefabs[p.id] ??= build(p.id)).clone()
   if (p.id === 'fuselage') m.add((pilot ??= aviator()).clone())
-  if (p.id === 'rocket') {
+  if (p.id === 'rocket' || p.id === 'remote') {
     if (!plume) {
       const k = new Kit()
       k.rod(0xff922a, [-0.84, 0, 0], [-1.68, 0, 0], 0.17, 0)
