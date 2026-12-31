@@ -1,0 +1,73 @@
+name: Publish Flying Contraptions
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-game
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: |
+          mkdir site
+          cp dist/Flying-Contraptions.html site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline
+          path: dist/Flying-Contraptions.html
+          retention-days: 1
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: offline
+      - name: Publish standalone HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" Flying-Contraptions.html --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Flying Contraptions · Build $GITHUB_RUN_NUMBER" \
+              --notes "Download Flying-Contraptions.html and open it in a desktop browser to play offline."
+          fi

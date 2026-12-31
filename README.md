@@ -1,6 +1,8 @@
 # Flying Contraptions
 
-Open [the standalone game](dist/Flying-Contraptions.html) in a desktop browser with WebGL 2 enabled. All graphics, fonts, code and sound effects run locally. No server or sign-in is needed.
+[Play in your browser](https://ipwntmario.github.io/flying-contraptions/) · [Download the offline game](https://github.com/ipwntmario/flying-contraptions/releases/latest/download/Flying-Contraptions.html)
+
+Use a desktop browser with WebGL 2 enabled. To play offline, open the downloaded HTML file. All graphics, fonts, code and sound are included. Browser saves are local, so the online and downloaded versions have separate hangars.
 
 ## Workshop
 
@@ -102,6 +104,8 @@ These are game estimates with approximate coefficients. The model omits turbulen
 | The Gasbag, burner left on | 89.6 s | 44.6 m |
 
 ## Development
+
+Each push to `main` runs the [publishing workflow](https://github.com/ipwntmario/flying-contraptions/actions/workflows/publish.yml). After tests and compilation succeed, GitHub Pages serves the standalone file as `index.html` and GitHub Releases publishes it as `Flying-Contraptions.html`. Keep the Pages source set to **GitHub Actions** in Settings → Pages. Generated files in `dist/` stay out of Git.
 
 Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` for live development. Run `npm test` for the deterministic physics checks. Run `npm run build` to generate the web distribution and the standalone HTML file. Run `node smoke.mjs` after building to test the offline game in an installed copy of Chrome through Playwright.
 
