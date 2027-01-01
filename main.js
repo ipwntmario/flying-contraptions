@@ -81,7 +81,7 @@ import { world } from './world.js'
 import { mountsOnPilot, defaultMount, snapToPilot } from './pilot.js'
 import { parisScene } from './paris.js'
 import { Axis3d, Crosshair, Waves, Wheat, Sunset, Film, Fuel, Rocket } from 'lucide'
-import { partNotes, screwAngle, fanAngle, beatAngle } from './physics.js'
+import { partNotes, screwAngle } from './physics.js'
 import { markControls, positionLabels, setupControls, updateControls } from './flight-controls.js'
 import { FlightView, volunteer, filmGrain } from './presentation.js'
 import pianoURL from './ragtime.mp3?inline'
@@ -1278,6 +1278,7 @@ $('#help').onclick = () => {
 <p><b>Rotary engines.</b> Each has its own switch. Press E for the first or Shift + 1–9 for a numbered engine. Switching off saves fuel and lets its propeller coast. In a solo build, fit the engine and propeller on the same mount.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
 <p><b>4 · Launch.</b> Click the location above Launch to choose the 120 m cliff (Meadow or Ocean), Dunes or the Eiffel Tower’s first platform (57 m) or top (300 m). Each starts with a 4 m/s push. On Dunes, try Sea Swallow in the ${HEADWIND} m/s headwind over Big Kill Devil Hill. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
+<p><b>Clockwork.</b> Tap Wind up or press W repeatedly to recharge fans and flapping wings together. Each turn adds 0.8 seconds. Stamina recovers more slowly as the flight goes on. Exhaustion forces a three-second rest before recovery starts.</p>
 <p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
 <p><b>6 · Meet the volunteers.</b> Each fuselage and gondola brings a pilot. A crash leaves a memorial for the whole crew. After a rough landing, look for the survivors on the back deck. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
@@ -1537,10 +1538,10 @@ function follow() {
       mesh.children[0].visible = !intro && !f.done && f.burnerOn && f.burners.has(i)
       mesh.children[0].scale.y = 0.93 + 0.09 * Math.sin(time * 23)
     }
-    if (p.id === 'fan') mesh.children[0].rotation.x = fanAngle(time)
+    if (p.id === 'fan') mesh.children[0].rotation.x = f.clockwork.fanAngle(time)
     if (p.id === 'flapper') {
-      mesh.children[0].rotation.x = beatAngle(time)
-      mesh.children[1].rotation.x = -beatAngle(time)
+      mesh.children[0].rotation.x = f.clockwork.beatAngle(time)
+      mesh.children[1].rotation.x = -mesh.children[0].rotation.x
     }
     if (p.id === 'screw')
       aircraft.children[i].quaternion
@@ -1694,10 +1695,12 @@ function switchEngine(number) {
 function device(action) {
   if (!flight || dialog.open || paused || director.intro || flight.done) return
   if (action === 'burner') flight.toggleBurner()
+  else if (action === 'wind') flight.clockwork?.wind(flight.time)
   else flight.deployChute()
   updateControls(flight, false, paused)
 }
 $('#burner').onclick = () => device('burner')
+$('#wind').onclick = () => device('wind')
 $('#deploy').onclick = () => device('chute')
 $('#back').onclick = workshop
 $('#pause').onclick = () => {
@@ -1728,6 +1731,7 @@ window.addEventListener('keydown', (e) => {
   if (flight) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
       if (k === 'e') switchEngine(1)
+      if (k === 'w') device('wind')
       if (e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
         switchEngine(Number(e.code.slice(-1)))
         return

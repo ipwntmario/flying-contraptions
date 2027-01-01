@@ -63,6 +63,14 @@ try {
   assert.equal(await text('#terrain'), 'Ocean')
   assert.equal(await page.getAttribute('#film', 'aria-pressed'), 'false')
   await click('#hangar')
+  const tabsTop = await page.locator('.tabs').evaluate((el) => el.getBoundingClientRect().top)
+  assert.ok(
+    await page.locator('.hgrid').evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop > 0
+    }),
+  )
+  assert.equal(await page.locator('.tabs').evaluate((el) => el.getBoundingClientRect().top), tabsTop)
   await click('#c0f')
   await click('button:text-is("Favorites")')
   assert.equal(await text('.card h3'), 'Cloud Chaser')
@@ -319,6 +327,12 @@ try {
   await page.keyboard.press('b')
   assert.ok(await page.isHidden('#burner'))
   await page.waitForSelector('#burner', { timeout: 16000 })
+  await page.waitForSelector('#wind:enabled')
+  await click('#wind')
+  assert.ok(await page.locator('#stamina').evaluate((el) => el.value < 100))
+  await page.waitForSelector('#wind:enabled')
+  await page.keyboard.press('w')
+  assert.ok(await page.locator('#stamina').evaluate((el) => el.value < 99))
   assert.equal(await page.getAttribute('#fuel-bar', 'aria-valuemax'), '36')
   assert.equal(await page.getAttribute('#burner', 'aria-pressed'), 'true')
   await click('#burner')
@@ -330,6 +344,7 @@ try {
   assert.match(await text('#loads'), /Buoyancy/)
   await snap('balloon-film')
   await click('#pause')
+  assert.ok(await page.isDisabled('#wind'))
   await page.keyboard.press('b')
   assert.equal(await page.getAttribute('#burner', 'aria-pressed'), 'true')
   await click('#back')

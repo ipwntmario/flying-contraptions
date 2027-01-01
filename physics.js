@@ -153,9 +153,9 @@ export const partNotes = {
   gondola: 'A wicker cockpit with its own pilot. Start an empty build with this instead of a fuselage.',
   soarer: 'A long, narrow wing with raised tips for efficient gliding and roll stability.',
   floats: 'Twin pontoons soften a level splashdown on the Ocean course. Fit below the hull.',
-  fan: 'A wound spring turns this little fan for 12 seconds. Needs no fuel or propeller.',
+  fan: 'A wound spring powers the fan for 12 seconds. Tap Wind up (W) in flight to restore thrust.',
   chute: 'Press P to deploy all parachutes. Allow time for inflation. Mount above the center of mass.',
-  flapper: 'A pedal crank beats both wings for 16 seconds. Each stroke changes the local airflow.',
+  flapper: 'A spring beats both wings for 16 seconds. Tap Wind up (W) for more strokes.',
   anvil: 'A compact 125 kg counterweight. Also works as a very effective altitude reducer.',
   remote: 'Fire once in flight with its numbered button or number key. Burns for 3 seconds.',
   cage: 'Five canvas decks share the same air. Close spacing costs lift and adds drag.',
@@ -178,9 +178,66 @@ export const batHeight = (u) => 0.36 * Math.sin(Math.PI * u) - 0.32 * u
 export const batChord = (u) => 1.87 * (1 - u ** 3) * (0.99 - 0.22 * Math.abs(Math.sin(u * Math.PI * 5)))
 export const batSweep = (u) => -0.67 * u * u
 export const screwAngle = (t) => Math.min(14, t) * 9
-export const fanSpeed = (t) => Math.max(0, 1 - t / 12)
-export const fanAngle = (t) => (49 * Math.min(t, 12) * (1 + fanSpeed(t))) / 2
-export const beatAngle = (t) => 0.39 * Math.sin(2 * Math.PI * 1.25 * Math.min(t, 16))
+const fanSeconds = 12,
+  wingSeconds = 16,
+  stroke = 0.8,
+  effort = 10
+const beatRate = (2 * Math.PI) / stroke
+
+// One crank winds the installed spring drives. Store deadlines in simulation
+// time, keeping the fan's angle and the wings' phase continuous on each tap.
+export class Clockwork {
+  stamina = 100
+  restUntil = 0
+  fanOffset = 0
+  wingIdle = 0
+  constructor(parts) {
+    this.fanEnd = parts.some((p) => p.id === 'fan') ? fanSeconds : null
+    this.wingEnd = parts.some((p) => p.id === 'flapper') ? wingSeconds : null
+  }
+  recover(time) {
+    // Exponential fatigue bounds total recovery even on an indefinitely long glide.
+    if (time > this.restUntil) this.stamina = Math.min(100, this.stamina + 8 * Math.exp(-time / 30) * DT)
+  }
+  fanSpeed(t) {
+    return Math.max(0, this.fanEnd - t) / fanSeconds
+  }
+  fanAngle(t) {
+    const speed = this.fanSpeed(t)
+    return this.fanOffset + (49 * fanSeconds * (1 - speed * speed)) / 2
+  }
+  beatAngle(t) {
+    return 0.39 * Math.sin(beatRate * (Math.min(t, this.wingEnd) - this.wingIdle))
+  }
+  beatVelocity(t) {
+    return t < this.wingEnd ? 0.39 * beatRate * Math.cos(beatRate * (t - this.wingIdle)) : 0
+  }
+  canWind(t) {
+    return (
+      this.stamina >= effort &&
+      ((this.fanEnd !== null && this.fanEnd - t <= fanSeconds - stroke + 1e-9) ||
+        (this.wingEnd !== null && this.wingEnd - t <= wingSeconds - stroke + 1e-9))
+    )
+  }
+  wind(t) {
+    if (!this.canWind(t)) return false
+    if (this.fanEnd !== null) {
+      const angle = this.fanAngle(t)
+      this.fanEnd = Math.min(t + fanSeconds, Math.max(t, this.fanEnd) + stroke)
+      this.fanOffset += angle - this.fanAngle(t)
+    }
+    if (this.wingEnd !== null && this.wingEnd - t <= wingSeconds - stroke + 1e-9) {
+      this.wingIdle += Math.max(0, t - this.wingEnd)
+      this.wingEnd = Math.max(t, this.wingEnd) + stroke
+    }
+    this.stamina -= effort
+    if (this.stamina < effort) {
+      this.stamina = 0
+      this.restUntil = t + 3
+    }
+    return true
+  }
+}
 // The envelope is a stack of circular frusta. Use the same profile to sew the model.
 export const envelope = [
   [-6.4, 0.87],
@@ -476,6 +533,7 @@ export class Flight {
     this.w = new V()
     this.ticks = 0
     this.time = 0
+    if (parts.some((p) => p.id === 'fan' || p.id === 'flapper')) this.clockwork = new Clockwork(parts)
     this.burnerOn = !!this.burners.size
     this.fuelTicks = 0
     this.deployedAt = null
@@ -602,12 +660,11 @@ export class Flight {
       const { a } = s
       let { r, n } = s
       if (s.hinge) {
-        const angle = -s.hinge.side * beatAngle(time)
+        const angle = -s.hinge.side * this.clockwork.beatAngle(time)
         n = n.clone().applyAxisAngle(a, angle)
         const arm = s.hinge.arm.clone().applyAxisAngle(a, angle)
         r = s.r.clone().sub(s.hinge.arm).add(arm)
-        const rate =
-          time < 16 ? -0.39 * s.hinge.side * 2.5 * Math.PI * Math.cos(2.5 * Math.PI * time) : 0
+        const rate = -s.hinge.side * this.clockwork.beatVelocity(time)
         v.crossVectors(w, r).add(v0).addScaledVector(tmp.crossVectors(a, arm), rate)
       } else v.crossVectors(w, r).add(v0)
       if (this.rig) this.rig.addMotion(s.joint, r, v)
@@ -627,7 +684,9 @@ export class Flight {
             -Math.min(6000 / speed, 0.5 * rho * 68 * this.inflation(time) ** 2 * speed),
           )
       } else if (s.fan) {
-        f.copy(a).multiplyScalar((225 * fanSpeed(time) ** 2) / Math.hypot(1, Math.max(0, v.dot(a)) / 8))
+        f.copy(a).multiplyScalar(
+          (225 * this.clockwork.fanSpeed(time) ** 2) / Math.hypot(1, Math.max(0, v.dot(a)) / 8),
+        )
         loads.Thrust.add(f)
       } else if (s.canopy) {
         const normal = v.dot(a)
@@ -707,6 +766,7 @@ export class Flight {
     }
     pos.addScaledVector(midV, DT)
     this.time = ++this.ticks * DT
+    this.clockwork?.recover(this.time)
     rotate(q, midW, DT)
     vel.addScaledVector(dv, DT)
     w.addScaledVector(dw, DT)
@@ -763,7 +823,7 @@ export class Flight {
     for (const tip of this.movingTips) {
       const p = tip.offset
         .clone()
-        .applyAxisAngle(tip.axis, -tip.side * beatAngle(this.time))
+        .applyAxisAngle(tip.axis, -tip.side * this.clockwork.beatAngle(this.time))
         .add(tip.r)
       check(p)
     }

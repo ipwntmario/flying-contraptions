@@ -1090,7 +1090,36 @@ dialog::backdrop {
 .tabs button {
   padding: 9px 13px;
 }
+dialog:has(.hgrid) {
+  overflow: hidden;
+}
+#modal:has(.hgrid) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  max-height: min(86vh, calc(100dvh - 12px));
+}
+@media (max-height: 490px) {
+  #modal:has(.hgrid) {
+    padding: 8px 12px;
+  }
+  #modal:has(.hgrid) > .heading {
+    padding-bottom: 4px;
+  }
+  #modal:has(.hgrid) .actions {
+    margin-top: 5px;
+  }
+  .tabs {
+    margin: 5px 0;
+  }
+  .tabs button {
+    padding: 5px;
+  }
+}
 .hgrid {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-auto-rows: max-content;
+  scrollbar-width: thin;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(236px, 100%), 1fr));
   gap: 14px;
@@ -1266,6 +1295,50 @@ td svg.lucide {
 #devices {
   display: grid;
   gap: 8px;
+}
+#clockwork {
+  min-width: 164px;
+}
+#clockwork #energy {
+  margin-left: auto;
+  color: var(--gold);
+}
+#stamina {
+  display: block;
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  background: #111c25;
+  border: none;
+  border-radius: 5px;
+  overflow: hidden;
+}
+#stamina::-webkit-meter-bar {
+  background: transparent;
+  border: none;
+}
+#stamina::-webkit-meter-optimum-value {
+  background: #73dbb6;
+}
+#stamina::-moz-meter-bar {
+  background: #73dbb6;
+}
+#springs {
+  color: #e1eaf1;
+  font: 500 12px 'IBM Plex Mono';
+  margin: 7px 0;
+}
+#wind {
+  touch-action: manipulation;
+  user-select: none;
+}
+#devices #wind:enabled {
+  background: var(--gold);
+  color: var(--ink);
+}
+#devices #wind:active:enabled {
+  transform: translateY(1px);
+  filter: brightness(0.89);
 }
 #devices[hidden] + #rocket-title {
   margin-top: 0;

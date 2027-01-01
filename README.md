@@ -42,6 +42,12 @@ Film presents a sepia newsreel with an original ragtime piano score. Each fusela
 
 Hangar is locked during flight. Workshop returns to editing and ends an unfinished attempt without logging a distance. The Flight Log records the machine as launched, the crew, location, outcome and distance. After a rough landing or splashdown, the crew sits on the rear deck with assorted casts and slings until another flight finishes. Each crewed crash puts all the names on the memorial sign and adds one burial per pilot on the hilltop, clearing nearby pines as the cemetery grows. After 100 graves, each new plot has an 18% chance of becoming a mausoleum if space permits. The first casket goes in immediately and the next five fill the remaining shelves. The flight log preserves the layout across reloads. Zoom out and orbit the platform to see the cemetery. The Dunes landscape stays bare. Crashes there still count toward the cemetery at the other workshops.
 
+## Clockwork and stamina
+
+Tap **Wind up** or press **W** repeatedly during flight. Each turn adds up to 0.8 seconds to all clockwork fans and flapping wings, including stopped ones. The panel shows the remaining time for each type. A fully wound mechanism cannot store extra turns.
+
+The crew shares one stamina gauge. A turn takes 10 points. If less than a turn remains afterward, the crew is exhausted and rests for three simulated seconds. Recovery starts at 8 points per second and falls exponentially as the flight continues, so there is a finite amount of winding available. Each launch starts fresh.
+
 ## Fuel and remote rockets
 
 Choose **Power** in the parts filter. Each engine with an aligned propeller and each burner paired to a balloon contributes 18 seconds to a shared fuel supply. A **Fuel tank** adds a segment, 12 kg and additional drag. One tank extends a single engine or burner to 36 seconds, or two devices to 27 seconds each. Tank mass stays constant throughout the flight. The gauge shows seconds remaining with every device running. Switching the burners off slows the drain, or stops it entirely if there are no working engines.
@@ -77,7 +83,7 @@ Choose Oddities in the Parts filter to find the eight experiments.
 | Aerial screw | The 14-second pedal drive also twists the airframe. Compare a centered mount with an offset one. |
 | Parasol | Mount the canopy above the center of mass. Its underside catches more air than its crown. |
 | Skyrocket | Aim the three-second booster through the center of mass for a straight push or offset it for a turning moment. |
-| Flapping wings | A pedal crank beats both wings for 16 seconds. The airfoil samples move through the air with each stroke. Afterward the wings glide. |
+| Flapping wings | A spring beats both wings for 16 seconds on a full wind. The airfoil samples move through the air with each stroke. Afterward the wings glide. |
 | Parachute | Press P to open all fitted chutes. Each takes 1.65 seconds to inflate and pulls against local airflow at the pack. A high mount helps right the craft. |
 | Anvil | Add a compact 125 kg counterweight. Compare its effect at the nose and tail. |
 

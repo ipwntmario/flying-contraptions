@@ -6,6 +6,11 @@ const bar = document.querySelector('#fuel-bar')
 const reading = document.querySelector('#fuel-time')
 const panel = document.querySelector('#rockets')
 const heat = document.querySelector('#heat')
+const clockwork = document.querySelector('#clockwork')
+const stamina = document.querySelector('#stamina')
+const energy = document.querySelector('#energy')
+const springs = document.querySelector('#springs')
+const wind = document.querySelector('#wind')
 const temperature = document.querySelector('#temperature')
 const burner = document.querySelector('#burner')
 const deploy = document.querySelector('#deploy')
@@ -75,7 +80,9 @@ export function setupControls(flight, fire, switchEngine) {
   panel.scrollTop = 0
   heat.hidden = !flight.envelopes.length
   deploy.hidden = !flight.chutes.size
-  document.querySelector('#devices').hidden = heat.hidden && deploy.hidden && engines.hidden
+  clockwork.hidden = !flight.clockwork
+  document.querySelector('#devices').hidden =
+    heat.hidden && deploy.hidden && engines.hidden && clockwork.hidden
   document.querySelector('#rocket-title').hidden = !remotes.length
   fuel.hidden = !flight.consumers
   fuel.title = 'Seconds remaining with all connected engines and burners running'
@@ -110,7 +117,31 @@ export function setupControls(flight, fire, switchEngine) {
 
 export function updateControls(flight, intro, paused) {
   panel.hidden =
-    (!remotes.length && heat.hidden && deploy.hidden && engines.hidden) || !!intro || flight.done
+    (!remotes.length && heat.hidden && deploy.hidden && engines.hidden && clockwork.hidden) ||
+    !!intro ||
+    flight.done
+  if (flight.clockwork) {
+    const c = flight.clockwork,
+      t = flight.time
+    stamina.value = c.stamina
+    energy.textContent = Math.floor(c.stamina) + '%'
+    const seconds = (end) => Math.max(0, end - t).toFixed(1) + ' s'
+    springs.textContent = [
+      c.fanEnd !== null && 'Fan ' + seconds(c.fanEnd),
+      c.wingEnd !== null && 'Wings ' + seconds(c.wingEnd),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    wind.disabled = paused || panel.hidden || !c.canWind(t)
+    wind.lastElementChild.textContent =
+      t < c.restUntil
+        ? 'Rest ' + Math.ceil(c.restUntil - t) + ' s'
+        : c.stamina < 10
+          ? 'Recovering'
+          : c.canWind(t)
+            ? 'Wind up'
+            : 'Fully wound'
+  }
   for (const { number, prop, on } of flight.engines.values()) {
     const button = engines.children[number - 1]
     button.disabled = paused || panel.hidden || prop < 0 || !flight.fuelRemaining

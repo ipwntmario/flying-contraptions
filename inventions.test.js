@@ -8,6 +8,46 @@ function advance(f, seconds) {
 }
 const rig = [m.fuselage, m.balloon, m.burner]
 
+test('winding restarts idle fans and wings without a phase jump or fuel use', () => {
+  const f = new Flight([m.fan, m.flapper])
+  const c = f.clockwork
+  assert.equal(c.wind(0), false)
+  const t = 19.37
+  const angle = c.fanAngle(t)
+  assert.equal(c.beatVelocity(t), 0)
+  assert.equal(c.fanSpeed(t), 0)
+  for (let i = 0; i < 5; i++) assert.ok(c.wind(t))
+  assert.ok(Math.abs(c.fanAngle(t) - angle) < 1e-9)
+  assert.ok(Math.abs(c.beatAngle(t)) < 1e-9)
+  assert.ok(c.beatVelocity(t) > 0)
+  assert.ok(c.fanAngle(t + DT) > angle)
+  f.derivatives(f.q, f.vel, f.w, t)
+  assert.ok(f.loads.Thrust.x > 0)
+  assert.equal(f.fuelRemaining, 0)
+  assert.equal(c.stamina, 50)
+  assert.equal(c.beatVelocity(t + 4.01), 0)
+})
+
+test('exhaustion delays recovery and fatigue limits the total turns even over a long flight', () => {
+  const c = new Flight([m.fan]).clockwork
+  for (let i = 0; i < 10; i++) assert.ok(c.wind(12))
+  assert.equal(c.stamina, 0)
+  assert.equal(c.wind(12), false)
+  for (let tick = 1; tick <= 360; tick++) c.recover(12 + tick * DT)
+  assert.equal(c.stamina, 0)
+  c.recover(15 + DT)
+  const gain = c.stamina
+  c.recover(16)
+  assert.ok(c.stamina > gain && c.stamina < 2 * gain)
+  let turns = 0
+  for (let tick = 16 / DT; tick < 600 / DT; tick++) {
+    c.recover(tick * DT)
+    if (c.wind(tick * DT)) turns++
+  }
+  assert.ok(turns > 0 && turns < 16)
+  assert.equal(c.wind(600), false)
+})
+
 test('only aligned burners work, one per envelope, independent of build order', () => {
   for (const parts of [rig, rig.toReversed(), [...rig, m.burner]]) {
     const p = properties(parts)
