@@ -73,7 +73,7 @@ import {
   RAD,
   rotation,
 } from './physics.js'
-import { world, workshopRadius } from './world.js'
+import { world } from './world.js'
 import { mountsOnPilot, defaultMount, snapToPilot } from './pilot.js'
 import { parisScene } from './paris.js'
 import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
@@ -225,7 +225,12 @@ gizmo.setRotationSnap(RAD * turnStep)
 orbit.enablePan = false
 orbit.maxPolarAngle = Math.PI * 0.497
 orbit.minDistance = 3
-orbit.maxDistance = workshopRadius
+orbit.maxDistance = 65
+let backEdge = 0
+function clearWorkshopView() {
+  if (!flight) env.clearOrbit(orbit.target, orbit.getDistance(), backEdge)
+}
+orbit.addEventListener('change', clearWorkshopView)
 const ray = new T.Raycaster(),
   craft = new T.Group()
 scene.add(craft)
@@ -347,8 +352,8 @@ function center() {
     camera.position.set(0.94, 0.165, 0.43)
   } else camera.position.set(0.587, 0.227, 0.81)
   camera.position.normalize().multiplyScalar(d).add(orbit.target)
-  env.remember(db.log, orbit.target)
   orbit.update()
+  clearWorkshopView()
 }
 const previewScene = new T.Scene(),
   previewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 100)
@@ -693,6 +698,8 @@ function rebuild() {
   craft.position.setScalar(0)
   craft.updateMatrixWorld(true)
   const bounds = new T.Box3().setFromObject(aircraft, true)
+  backEdge = bounds.isEmpty() ? 0 : bounds.min.x
+  clearWorkshopView()
   craft.position.y = H + (build.parts.length ? -bounds.min.y : 1.5)
   const large = build.parts.filter((p) => p.id === 'balloon' || p.id === 'soarer').length
   if (largeParts !== large || (isSolo() && aircraft.children.length !== previousCount)) center()
@@ -1574,7 +1581,7 @@ function land() {
   save()
   env.markers(db.log)
   if (f.landing.crash && director.head && !f.rig) director.head.parent.visible = false
-  env.remember(db.log, orbit.target)
+  env.remember(db.log)
   $('#best').textContent = metres(best())
   $('#play').hidden = true
   $('#result').hidden = false
@@ -1689,6 +1696,7 @@ window.addEventListener('keydown', (e) => {
   if (id) $('#' + id)?.click()
 })
 env.markers(db.log)
+env.remember(db.log)
 options()
 rebuild()
 center()

@@ -3,7 +3,6 @@ import { Kit, PI, V } from './models.js'
 import { H } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
-export const workshopRadius = 65
 export function world(scene) {
   let seed = 7251
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
@@ -144,7 +143,7 @@ export function world(scene) {
     forest = []
   function undergrowth(k, { x, z, h, shade }) {
     // Reuse the seeded tree attributes so clearing a plot doesn't reshuffle
-    // the remaining plants. All of the low growth fits below deck level.
+    // the remaining plants.
     const scale = h / 10
     const bark = 0x704222,
       cut = 0xe2ac65
@@ -163,7 +162,7 @@ export function world(scene) {
       k.rod(bark, [x, summit, z], [x, top, z], 0.44 * scale, 0.3 * scale, 9)
       k.rod(cut, [x, top, z], [x, top + 0.012, z], 0.26 * scale, 0.26 * scale, 9)
     } else if (shade < 0.52) {
-      pine(k, x, summit - 0.05, z, 0.52 + scale * 0.62, shade * 2)
+      pine(k, x, summit - 0.05, z, 1.04 + scale * 1.24, shade * 2)
     } else {
       const radius = 0.28 + 0.45 * scale
       for (const s of [-1, 1, 0])
@@ -381,22 +380,59 @@ export function world(scene) {
   const launch = deck.mesh()
   launch.position.y = H
   scene.add(launch, wind)
+  // Bake both sizes once. Switching the visible triangles keeps the forest
+  // in one draw call and avoids rebuilding the hill during camera movement.
+  const plants = new Kit()
+  for (const tree of forest) {
+    const { x, z, h, shade } = tree
+    tree.low = plants.pos.length / 3
+    undergrowth(plants, tree)
+    tree.high = plants.pos.length / 3
+    // A permanent scattering of low growth breaks up the forest edge.
+    if (x < -18 && Math.abs(Math.sin(x * 37 + z * 19)) > 0.35)
+      pine(plants, x, summit - 0.08, z, h, shade)
+    tree.end = plants.pos.length / 3
+  }
+  const woods = plants.mesh(landMat)
+  woods.name = 'workshop-woods'
+  woods.castShadow = false
+  base.add(woods)
+  const indices = new T.BufferAttribute(new Uint32Array(plants.pos.length / 3), 1).setUsage(
+    T.DynamicDrawUsage,
+  )
+  woods.geometry.setIndex(indices)
+  let lastRadius = 0,
+    lastX = 0,
+    lastZ = 0
+  function clearOrbit(target, distance, backEdge) {
+    // Give a long tail another 12 m of breathing room behind its tip.
+    const radius = Math.ceil(Math.max(18, distance, target.x - backEdge + 12) - 1e-6)
+    if (lastRadius === radius && target.x === lastX && target.z === lastZ) return
+    lastRadius = radius
+    lastX = target.x
+    lastZ = target.z
+    refreshWoods()
+  }
+  function refreshWoods() {
+    let count = 0
+    for (const tree of forest) {
+      if (tree.hidden) continue
+      const { x, z, h, low, high, end } = tree
+      // Shorter pines return first, with room for the entire crown.
+      const clearance = lastRadius + h * 0.23 + 0.5 + (h - 3) * 0.85
+      const tall = end > high && Math.hypot(x - lastX, z - lastZ) > clearance
+      const stop = tall ? end : high
+      for (let i = tall ? high : low; i < stop; i++) indices.array[count++] = i
+    }
+    indices.needsUpdate = true
+    woods.geometry.setDrawRange(0, count)
+  }
   const memorial = new T.Group()
   scene.add(memorial)
   let graveCount = -1
-  function remember(log, target) {
-    // Wide and asymmetric designs can move the orbit away from the turntable.
-    let changed = false
-    for (const tree of forest) {
-      const clearance = workshopRadius + 0.3 + tree.h * 0.23
-      const tall =
-        Math.hypot(tree.x, tree.z) > clearance + 1 &&
-        Math.hypot(tree.x - target.x, tree.z - target.z) > clearance
-      if (tree.tall !== tall) changed = true
-      tree.tall = tall
-    }
+  function remember(log) {
     const lost = log.filter((f) => f.crash && f.pilot)
-    if (lost.length === graveCount && !changed) return
+    if (lost.length === graveCount) return
     graveCount = lost.length
     memorial.traverse((m) => {
       m.geometry?.dispose()
@@ -409,17 +445,14 @@ export function world(scene) {
     const plots = cemetery(lost),
       hill = new Kit()
     for (const tree of forest) {
-      if (tree.x > -26 && Math.abs(tree.z) < 2.6) continue
-      if (!clearForTree(plots, tree)) continue
-      const { x, z, h, shade } = tree
-      if (tree.tall) pine(hill, x, summit - 0.08, z, h, shade)
-      else undergrowth(hill, tree)
+      tree.hidden = (tree.x > -26 && Math.abs(tree.z) < 2.6) || !clearForTree(plots, tree)
     }
+    refreshWoods()
+    if (!graveCount) return
     monuments(hill, plots, summit)
     const grove = hill.mesh(landMat)
     grove.castShadow = false
     memorial.add(grove)
-    if (!graveCount) return
     const timber = new Kit()
     for (const x of [-1.13, 1.13]) timber.box(0x653919, [x, 1.36, 0], [0.13, 2.72, 0.12])
     timber.box(0x6b3720, [0, 2.76, 0], [3.32, 1, 0.16])
@@ -480,6 +513,7 @@ export function world(scene) {
   }
   return {
     markers,
+    clearOrbit,
     remember,
     terrain(course, flying) {
       const paris = course === 'Paris'
