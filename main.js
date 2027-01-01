@@ -1582,6 +1582,7 @@ function land() {
     crash: f.landing.crash,
     landing: f.landing.label,
     course: f.course,
+    ...(isParis(f.course) ? { markerHeight: heightFor(f.course) } : {}),
     sink: f.landing.sink,
     time: f.time,
     x: f.pos.x,

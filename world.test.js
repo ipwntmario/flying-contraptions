@@ -2,7 +2,24 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Scene, Vector3 } from 'three'
 import { world } from './world.js'
-import { H } from './physics.js'
+import { FIRST, H } from './physics.js'
+
+test('Paris badges distinguish new drops, default old markers to the summit and prefer the newest at a tie', () => {
+  const scene = new Scene(),
+    env = world(scene)
+  function shape(...entries) {
+    env.markers(entries.map((e) => ({ x: 10, z: 0, ...e })))
+    return scene.getObjectByName('landing-markers').geometry.attributes.position.array
+  }
+  const top = { course: 'Paris', markerHeight: 300 }
+  const lower = { course: FIRST, markerHeight: 57 }
+  assert.deepEqual(shape({ course: 'Paris' }), shape(top))
+  assert.deepEqual(shape({ course: FIRST }), shape(top))
+  assert.notDeepEqual(shape(top), shape(lower))
+  assert.deepEqual(shape(lower, top), shape(lower))
+  assert.deepEqual(shape({ course: 'Ocean' }), shape({ course: 'Meadow' }))
+  assert.notDeepEqual(shape({ course: 'Meadow' }), shape(top))
+})
 
 test('zoom leaves trees in place and only obstructing trees fade during orbit', () => {
   const scene = new Scene(),

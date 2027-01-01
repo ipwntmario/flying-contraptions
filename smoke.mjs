@@ -472,6 +472,14 @@ try {
   await page.waitForSelector('.sharing button:enabled')
   await click('#close')
   assert.deepEqual(JSON.parse(await readSave()), shared)
+  await click('#terrain')
+  assert.equal(await text('#terrain'), 'Eiffel Tower (first platform)')
+  await click('#solo')
+  await click('#launch')
+  await page.waitForSelector('#result', { timeout: 20000 })
+  const flights = JSON.parse(await readSave()).log
+  assert.equal(flights[0].markerHeight, 57)
+  assert.ok(flights.some((f) => f.markerHeight === 300))
   assert.deepEqual(errors, [])
   console.log(
     'Offline workshop, storage, archive, flights, records, defaults, reset, fuel, rockets, Paris, balloons, parachutes, solo pilot, engines, grouping, mirror, QR and build sharing passed.',

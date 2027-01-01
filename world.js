@@ -1,8 +1,41 @@
 import * as T from 'three'
 import { Kit, PI, V } from './models.js'
-import { H, isParis } from './physics.js'
+import { H, FIRST, heightFor, isParis } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
+// Flat ivory silhouettes upright in the overhead camera. Each strip
+// gives the top and bottom widths of one section of the ironwork.
+function towerBadge(k, x, z, first) {
+  const point = (u, v) => [x + u, 0.099, z - v]
+  function strip(top, bottom, upper, lower = upper) {
+    k.quad(0xfff3d9, point(-upper, top), point(-lower, bottom), point(lower, bottom), point(upper, top))
+  }
+  if (first) {
+    strip(0.65, 0.49, 0.57)
+    strip(0.49, -0.11, 0.44, 0.61)
+    strip(-0.11, -0.34, 0.82)
+    // Cut an arch under the broad first-floor gallery.
+    for (const side of [-1, 1]) {
+      const leg = (u, v) => point(side * u, v)
+      const edge = [
+        [0, -0.34],
+        [0.21, -0.39],
+        [0.34, -0.51],
+        [0.41, -0.67],
+        [0.64, -0.67],
+      ]
+      if (side < 0) edge.reverse()
+      for (let i = 1; i < edge.length; i++)
+        k.tri(0xfff3d9, leg(0.58, -0.34), leg(...edge[i - 1]), leg(...edge[i]))
+    }
+  } else {
+    strip(0.9, 0.65, 0.045, 0.075)
+    strip(0.65, 0.49, 0.19)
+    strip(0.49, -0.06, 0.115, 0.21)
+    strip(-0.06, -0.52, 0.21, 0.39)
+    strip(-0.52, -0.71, 0.535)
+  }
+}
 export const workshopHill = { x: -51, z: 0, radius: 47 }
 export function world(scene) {
   let seed = 7251
@@ -559,11 +592,19 @@ export function world(scene) {
     )
   }
   function drawMarkers(marks, log) {
-    marks.children.forEach((m) => m.geometry.dispose())
+    marks.children.forEach((m) => {
+      m.geometry.dispose()
+      m.material.dispose()
+    })
     marks.clear()
     if (!log.length) return
     const k = new Kit()
-    for (let { x, z } of log) {
+    const seen = new Set()
+    for (const { x, z, course, markerHeight } of log) {
+      // Newest first. Identical touchdowns must not superimpose two icons.
+      const key = x + ',' + z
+      if (seen.has(key)) continue
+      seen.add(key)
       const p = (r, h) => [x + 6, h, z]
       k.rod(0x21354a, p(0, 0.021), p(0, 0.075), 3, 3, 32)
       for (let [j, c] of [0xffbe38, 0xfff3d9, 0xcd4126].entries())
@@ -575,8 +616,11 @@ export function world(scene) {
           2.77 - j * 0.884,
           32,
         )
+      if (isParis(course)) towerBadge(k, x + 6, z, markerHeight === heightFor(FIRST))
     }
-    marks.add(k.mesh(new T.MeshBasicMaterial({ vertexColors: true })))
+    const mesh = k.mesh(new T.MeshBasicMaterial({ vertexColors: true }))
+    mesh.name = 'landing-markers'
+    marks.add(mesh)
   }
   return {
     markers,
