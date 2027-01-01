@@ -3,6 +3,7 @@ import { Kit, PI, V } from './models.js'
 import { H } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
+export const workshopHill = { x: -51, z: 0, radius: 47 }
 export function world(scene) {
   let seed = 7251
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
@@ -223,7 +224,7 @@ export function world(scene) {
   cliff(cliffs, -321, -193, 70, 58, 82)
   cliff(cliffs, -49, -221, 37, 53, 55)
   const bluff = new Kit()
-  cliff(bluff, -51, 0, 47, summit, 240, true)
+  cliff(bluff, workshopHill.x, workshopHill.z, workshopHill.radius, summit, 240, true)
   // Small clusters beside the foot of the stairs.
   for (const side of [-1, 1]) {
     forest.push(
@@ -267,15 +268,27 @@ export function world(scene) {
   const crates = []
   function crate(x, y, z, s) {
     const kit = new Kit()
-    kit.box(0xa26539, [x, y + s / 2, z], [s, s, s])
+    // The side panels and corner rails fit between the two end caps.
+    const panelHeight = s * 0.76
+    kit.box(0xa26539, [x, y + s / 2, z], [s, panelHeight, s])
     for (let j of [-1, 1]) {
+      kit.box(0xda9f60, [x, y + s * (0.5 + j * 0.44), z], [s + 0.06, 0.12 * s, s + 0.06])
       for (let t of [-1, 1]) {
-        kit.box(0xd09657, [x + t * s * 0.44, y + s / 2, z + j * s * 0.5], [s * 0.12, s, 0.05])
-        kit.box(0xc18748, [x + j * s * 0.5, y + s / 2, z + t * s * 0.44], [0.05, s, s * 0.12])
-        kit.box(0xda9f60, [x, y + s * (0.5 + j * 0.44), z], [s + 0.05, 0.12 * s, s + 0.05])
+        kit.box(0xd09657, [x + t * s * 0.44, y + s / 2, z + j * s * 0.5], [s * 0.12, panelHeight, 0.05])
+        kit.box(0xc18748, [x + j * s * 0.5, y + s / 2, z + t * s * 0.44], [0.05, panelHeight, s * 0.12])
       }
-      kit.box(0xcb8d4e, [x, y + s / 2, z + j * s * 0.5], [s * 1.17, s * 0.11, 0.05], [0, 0, 0.785])
-      kit.box(0xc5844d, [x + j * s * 0.5, y + s / 2, z], [0.05, s * 0.11, s * 1.17], [0.785, 0, 0])
+      kit.box(
+        0xcb8d4e,
+        [x, y + s / 2, z + j * (s * 0.5 + 0.02)],
+        [s * 1.17, s * 0.11, 0.05],
+        [0, 0, 0.785],
+      )
+      kit.box(
+        0xc5844d,
+        [x + j * (s * 0.5 + 0.02), y + s / 2, z],
+        [0.05, s * 0.11, s * 1.17],
+        [0.785, 0, 0],
+      )
     }
     const mesh = kit.mesh()
     crates.push({ x, y: H + y + s / 2, z, s, mesh })

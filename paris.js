@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Kit, PI } from './models.js'
 import { H, PARIS_HEIGHT } from './physics.js'
 import { boulevardCrowd } from './spectators.js'
+import { workshopHill } from './world.js'
 
 const iron = 0x49352d,
   bronze = 0x966346,
@@ -274,23 +275,33 @@ function rooftops() {
   walls.map = map
   const geometry = scenery(k).geometry
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.computeBoundingBox()
+  const halfBlock = geometry.boundingBox.getSize(new T.Vector3()).multiplyScalar(0.5)
   const roofs = new T.InstancedMesh(geometry, walls, 32 * 32)
   roofs.frustumCulled = false
   const m = new T.Matrix4()
   let prev
   return {
     roofs,
-    move(target) {
+    move(target, workshopOffset) {
       const ix = Math.round(target.x / 80),
         iz = Math.round(target.z / 80)
       const clear = target.y < 68
-      const key = [ix, iz, clear].join(',')
+      const key = [ix, iz, clear, !!workshopOffset].join(',')
       if (key === prev) return
       prev = key
       let n = 0
       for (let i = ix - 15; i <= ix + 15; i++)
         for (let j = iz - 15; j <= iz + 15; j++) {
           if (!j || (Math.abs(i) <= 1 && Math.abs(j) <= 1)) continue
+          if (workshopOffset) {
+            // Test the closest point of the whole block against the widest
+            // cliff base, including the maximum radial variation and flare.
+            const dx = Math.abs(i * 80 + workshopOffset.x - workshopHill.x) - halfBlock.x
+            const dz = Math.abs(j * 80 + workshopOffset.z - workshopHill.z) - halfBlock.z
+            if (Math.hypot(Math.max(0, dx), Math.max(0, dz)) <= workshopHill.radius * 1.03 * 1.23)
+              continue
+          }
           if (clear && iz !== 0 && Math.abs(j - iz) <= 1 && Math.abs(i - ix) <= 1) continue
           const a = Math.sin(i * 65 + j * 17)
           m.makeScale(a < 0 ? -1 : 1, 0.92 + 0.22 * a, a < 0 ? -1 : 1)
@@ -398,7 +409,7 @@ export function parisScene(scene, captions) {
         // A distant skyline beyond the workshop bluff.
         city.position.set(-163, 0, -440)
         tower.scale.setScalar(0.43)
-        skyline.move(new T.Vector3(0, H, 0))
+        skyline.move(new T.Vector3(0, H, 0), city.position)
       }
     },
     update(camera, target, flight, time, dt) {
