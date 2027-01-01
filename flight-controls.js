@@ -17,6 +17,7 @@ const deploy = document.querySelector('#deploy')
 const engines = document.querySelector('#engines')
 const triggers = document.querySelector('#triggers')
 const labels = document.querySelector('#rocket-labels')
+const view = document.querySelector('#view')
 const point = new Vector3()
 const remotes = []
 const engineTags = new Map()
@@ -51,8 +52,8 @@ export function positionLabels(camera, hidden) {
     point.setFromMatrixPosition(mesh.matrixWorld).project(camera)
     tag.hidden = Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1
     if (tag.hidden) continue
-    const x = ((point.x + 1) * innerWidth) / 2,
-      y = ((1 - point.y) * innerHeight) / 2
+    const x = ((point.x + 1) * view.clientWidth) / 2,
+      y = ((1 - point.y) * view.clientHeight) / 2
     let offset = 35
     while (placed.some((p) => Math.abs(p.x - x) < 28 && Math.abs(p.y - y - offset) < 28)) offset += 29
     placed.push({ x, y: y + offset })

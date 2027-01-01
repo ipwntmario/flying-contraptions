@@ -320,8 +320,8 @@ $('#forces').onclick = () => {
   displayForces()
 }
 function size() {
-  const w = innerWidth,
-    h = innerHeight
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
   renderer.setSize(w, h, false)
   camera.aspect = w / h
@@ -338,8 +338,8 @@ function size() {
 }
 function center() {
   size()
-  const w = innerWidth,
-    h = innerHeight,
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight,
     mobile = w <= 660
   const avail = w - (mobile || $('#parts').hidden ? 0 : $('#parts').getBoundingClientRect().right)
   const withSign = db.log.some((f) => f.crash && f.pilot)
@@ -773,9 +773,9 @@ let inspectorPart = -1
 let dragInspector
 const moveInspector = (x, y) => {
   inspector.style.left =
-    T.MathUtils.clamp(x, 4, Math.max(4, innerWidth - inspector.offsetWidth - 4)) + 'px'
+    T.MathUtils.clamp(x, 4, Math.max(4, canvas.clientWidth - inspector.offsetWidth - 4)) + 'px'
   inspector.style.top =
-    T.MathUtils.clamp(y, 4, Math.max(4, innerHeight - inspector.offsetHeight - 4)) + 'px'
+    T.MathUtils.clamp(y, 4, Math.max(4, canvas.clientHeight - inspector.offsetHeight - 4)) + 'px'
   inspector.style.right = 'auto'
 }
 function collapseInspector(collapsed) {
@@ -804,7 +804,10 @@ function fitInspector(reset) {
       point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(camera)
       if (Math.abs(point.z) <= 1)
         bounds.expandByPoint(
-          screen.set(((1 + point.x) * innerWidth) / 2, ((1 - point.y) * innerHeight) / 2),
+          screen.set(
+            ((1 + point.x) * canvas.clientWidth) / 2,
+            ((1 - point.y) * canvas.clientHeight) / 2,
+          ),
         )
     }
   }
@@ -822,8 +825,8 @@ function fitInspector(reset) {
   const origin = inspector.getBoundingClientRect()
   function place() {
     const { width, height } = inspector.getBoundingClientRect()
-    const xs = [origin.left, 4, innerWidth - width - 4]
-    const ys = [origin.top, 4, innerHeight - height - 4]
+    const xs = [origin.left, 4, canvas.clientWidth - width - 4]
+    const ys = [origin.top, 4, canvas.clientHeight - height - 4]
     for (const r of obstacles) {
       xs.push(r.left - width - 4, r.right + 4)
       ys.push(r.top - height - 4, r.bottom + 4)
@@ -832,7 +835,8 @@ function fitInspector(reset) {
       distance = Infinity
     for (const x of xs)
       for (const y of ys) {
-        if (x < 4 || y < 4 || x + width > innerWidth - 4 || y + height > innerHeight - 4) continue
+        if (x < 4 || y < 4 || x + width > canvas.clientWidth - 4 || y + height > canvas.clientHeight - 4)
+          continue
         if (
           obstacles.some((r) => x < r.right && x + width > r.left && y < r.bottom && y + height > r.top)
         )
@@ -974,7 +978,7 @@ function select(index, selected = null, resetInspector = false) {
     $('#collapse-inspector').onclick = () => {
       collapseInspector(!el.classList.contains('collapsed'))
       const rect = el.getBoundingClientRect()
-      if (rect.bottom > innerHeight - 4 || rect.right > innerWidth - 4)
+      if (rect.bottom > canvas.clientHeight - 4 || rect.right > canvas.clientWidth - 4)
         moveInspector(rect.left, rect.top)
     }
     const move = mode === 'translate',
@@ -1056,7 +1060,7 @@ gizmo.addEventListener('dragging-changed', (e) => {
 })
 function cast(e) {
   ray.setFromCamera(
-    { x: (e.clientX / innerWidth) * 2 - 1, y: 1 - (e.clientY / innerHeight) * 2 },
+    { x: (e.clientX / canvas.clientWidth) * 2 - 1, y: 1 - (e.clientY / canvas.clientHeight) * 2 },
     camera,
   )
 }
@@ -1831,9 +1835,13 @@ $('#cam').onclick = () => {
   view = (view + 1) % 4
   follow()
 }
-onresize = () => {
+function resizeView() {
   if (!flight) {
     center()
+    if (!inspector.hidden && inspector.style.left) {
+      const { left, top } = inspector.getBoundingClientRect()
+      moveInspector(left, top)
+    }
     fitInspector(false)
     return
   }
@@ -1841,6 +1849,15 @@ onresize = () => {
   if (flight.film) director.origin = null
   follow()
 }
+// Orientation changes can update the responsive layout after the window event.
+// Use the canvas's final CSS dimensions for both rendering and picking.
+let resizeFrame
+function scheduleResize() {
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame = requestAnimationFrame(resizeView)
+}
+window.addEventListener('resize', scheduleResize)
+new ResizeObserver(scheduleResize).observe(canvas)
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.target.matches('input,select') || gizmo.dragging) return
   const k = e.key.toLowerCase()
@@ -1917,7 +1934,7 @@ function animate(now) {
       lastPreview = now
       for (const { obj, ctx } of previews) {
         const b = ctx.canvas.getBoundingClientRect()
-        if (b.bottom < 0 || b.top > innerHeight || !obj.children.length) continue
+        if (b.bottom < 0 || b.top > canvas.clientHeight || !obj.children.length) continue
         ctx.clearRect(0, 0, 420, 264)
         ctx.drawImage(preview(obj, now * 0.00049, true), 0, 0)
       }
