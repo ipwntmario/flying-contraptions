@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { isParis, DT, enginePowerAt } from './physics.js'
+import { LAUNCH_X, sandHeight } from './sand.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
 export function volunteer(previous) {
@@ -48,6 +49,7 @@ export class FlightView {
     this.head = head
     this.intro = film && head ? 3.6 : 0
     this.paris = isParis(flight.course)
+    this.dunes = flight.course === 'Dunes'
     this.balloon = flight.envelopes.length > 0
     this.compact =
       !!flight.rig &&
@@ -56,7 +58,7 @@ export class FlightView {
       !flight.movingTips.length
     this.blend = 1
     this.settleTime = 0
-    if (this.paris && film) this.intro += 2.6
+    if ((this.paris || this.dunes) && film) this.intro += 2.6
     this.acc = 0
     this.prev = flight.pos.clone()
     this.rot = flight.q.clone()
@@ -72,13 +74,13 @@ export class FlightView {
     }
   }
   get establishing() {
-    return this.paris && this.intro > (this.head ? 3.6 : 0)
+    return this.intro > (this.head ? 3.6 : 0)
   }
   advancePropellers() {
     if (!this.propellers.size) return
     const f = this.f
     const power = enginePowerAt(0, f.fuelRemaining)
-    const velocity = f.vel.clone().applyQuaternion(f.q.clone().invert())
+    const velocity = f.airVelocity().applyQuaternion(f.q.clone().invert())
     for (const prop of this.propellers.values()) {
       // Windmilling is visual only. Let the shaft coast toward a rate set by axial airspeed.
       const windmill = T.MathUtils.clamp(velocity.dot(prop.axis) * 1.5, -86, 86)
@@ -128,6 +130,11 @@ export class FlightView {
   frame(camera, target, view) {
     const ratio = Math.max(1, 1.35 / camera.aspect)
     if (this.establishing) {
+      if (this.dunes) {
+        camera.position.set(253, 9, -9)
+        camera.lookAt(95, 13, -5)
+        return
+      }
       camera.position.set(625, 194, 303)
       camera.lookAt(-28, 164, 0)
       return
@@ -232,7 +239,7 @@ export class FlightView {
         camera.position.z = target.z + Math.sign(side) * 8
         camera.position.y = target.y + 6
       }
-      camera.position.x = Math.max(9, camera.position.x)
+      if (!this.dunes) camera.position.x = Math.max(9, camera.position.x)
       camera.zoom = lens / 17 / Math.min(ratio, 2.8)
       if (close) {
         camera.position.sub(target).multiplyScalar(0.28).add(target)
@@ -245,6 +252,10 @@ export class FlightView {
         camera.zoom = 0.63 / Math.min(ratio, 2.3)
       } else if (deployed) camera.zoom = Math.min(camera.zoom, 1.05)
       camera.updateProjectionMatrix()
+    }
+    if (this.dunes) {
+      const eye = camera.position
+      eye.y = Math.max(eye.y, sandHeight(eye.x - LAUNCH_X, eye.z) + 1.8)
     }
     camera.lookAt(target)
   }

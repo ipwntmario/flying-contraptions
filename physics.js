@@ -1,12 +1,14 @@
 import { Vector3 as V, Matrix3, Quaternion, Euler } from 'three'
 import { PilotRig, bodySegments, soloCenter, soloMass } from './pilot.js'
+import { HEADWIND, HILL, sandHeight, sandNormal } from './sand.js'
 export const RAD = Math.PI / 180,
   H = 120,
   PARIS_HEIGHT = 300,
   DT = 1 / 120
 export const FIRST = 'Eiffel Tower (first platform)'
 export const isParis = (course) => course === 'Paris' || course === FIRST
-export const heightFor = (course) => (course === FIRST ? 57 : course === 'Paris' ? PARIS_HEIGHT : H)
+export const heightFor = (course) =>
+  course === 'Dunes' ? HILL : course === FIRST ? 57 : course === 'Paris' ? PARIS_HEIGHT : H
 export const ENGINE_SECONDS = 18,
   ROCKET_SECONDS = 3
 // Taper over the last second of the combined supply, never between tanks.
@@ -491,6 +493,21 @@ export class Flight {
     if (this.envelopes.length) this.loads.Buoyancy = new V()
     this.distance = 0
     if (parts[0]?.id === 'pilot') this.rig = new PilotRig(this, parts, catalog)
+    // Carry the lowest skid clear of the sand, even for tall or off-centre machines.
+    if (course === 'Dunes') this.pos.y = 2.2 - this.groundContact().low
+  }
+  get altitude() {
+    return this.pos.y - (this.course === 'Dunes' ? sandHeight(this.pos.x, this.pos.z) : 0)
+  }
+  airVelocity(vel = this.vel) {
+    const air = vel.clone()
+    if (this.course === 'Dunes') {
+      // The headwind follows the face, with ridge lift decaying above it.
+      const normal = sandNormal(this.pos.x, this.pos.z, new V())
+      air.x += HEADWIND
+      air.y -= ((HEADWIND * normal.x) / normal.y) * Math.exp(-Math.max(0, this.altitude) / 24)
+    }
+    return air
   }
   // The thermometer reports mean temperature above ambient for heated cells.
   get rise() {
@@ -548,7 +565,8 @@ export class Flight {
   }
   derivatives(q, vel, w, time) {
     const { pos, force: F, torque: T, loads } = this
-    const v0 = vel.clone().applyQuaternion(q.clone().invert()),
+    const air = this.airVelocity(vel)
+    const v0 = air.clone().applyQuaternion(q.clone().invert()),
       v = new V(),
       f = new V(),
       tmp = new V()
@@ -661,7 +679,7 @@ export class Flight {
     loads.Thrust.applyQuaternion(q)
     loads.Lift.copy(F).sub(loads.Thrust)
     if (loads.Buoyancy) loads.Lift.sub(loads.Buoyancy)
-    loads.Drag.copy(loads.Lift).projectOnVector(vel)
+    loads.Drag.copy(loads.Lift).projectOnVector(air)
     loads.Lift.sub(loads.Drag)
     F.add(loads.Weight)
     // I dw/dt = torque - w × (I w) in the moving body frame.
@@ -695,8 +713,7 @@ export class Flight {
     // Report the cutoff itself in the instruments instead of the preceding midpoint.
     if (this.thrust && !this.fuelRemaining) this.derivatives(q, vel, w, this.time)
     this.distance = Math.hypot(pos.x, pos.z)
-    const up = Y.clone().applyQuaternion(q.clone().invert())
-    const { low, contact } = this.lowestPoint(up)
+    const { low, contact, up } = this.groundContact()
     if (pos.y + low <= 0) {
       pos.y = -low
       this.done = true
@@ -718,36 +735,47 @@ export class Flight {
       }
     }
   }
-  lowestPoint(up) {
+  groundContact(q = this.q, pos = this.pos) {
+    const inv = q.clone().invert()
+    if (this.course !== 'Dunes') return this.lowestPoint(Y.clone().applyQuaternion(inv))
+    // Sample under each support, so an uphill wingtip can touch before the wheels.
+    const up = sandNormal(pos.x, pos.z, new V()).applyQuaternion(inv)
+    const offset = new V()
+    const hit = this.lowestPoint(up, (p) => {
+      offset.copy(p).applyQuaternion(q)
+      return offset.y - sandHeight(pos.x + offset.x, pos.z + offset.z)
+    })
+    offset.copy(hit.contact).applyQuaternion(q)
+    sandNormal(pos.x + offset.x, pos.z + offset.z, up).applyQuaternion(inv)
+    return hit
+  }
+  lowestPoint(up, height = (p) => p.dot(up)) {
     let low = Infinity
     let contact
-    for (const p of this.contacts)
-      if (p.dot(up) < low) {
-        low = p.dot(up)
+    const check = (p) => {
+      const h = height(p)
+      if (h < low) {
+        low = h
         contact = p
       }
+    }
+    for (const p of this.contacts) check(p)
     for (const tip of this.movingTips) {
       const p = tip.offset
         .clone()
         .applyAxisAngle(tip.axis, -tip.side * beatAngle(this.time))
         .add(tip.r)
-      if (p.dot(up) < low) {
-        low = p.dot(up)
-        contact = p
-      }
+      check(p)
     }
     for (const { r, axis } of this.envelopes) {
       // Lowest point on each circular section, including an inverted balloon.
       const radial = axis.clone().multiplyScalar(axis.dot(up)).sub(up).normalize()
       for (const [y, radius] of envelope) {
         const p = r.clone().addScaledVector(axis, y).addScaledVector(radial, radius)
-        if (p.dot(up) < low) {
-          low = p.dot(up)
-          contact = p
-        }
+        check(p)
       }
     }
-    return { low, contact }
+    return { low, contact, up }
   }
 }
 

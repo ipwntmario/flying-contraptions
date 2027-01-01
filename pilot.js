@@ -289,8 +289,7 @@ export class PilotRig {
   // After a crash, roll about the lowest support and damp the limbs. Only the
   // displayed pose moves. Flight time, impact velocity and the marker stay fixed.
   settle(dt, q, pos) {
-    const up = new V(0, 1, 0).applyQuaternion(q.clone().invert())
-    const { contact } = this.f.lowestPoint(up)
+    const { contact, up } = this.f.groundContact(q, pos)
     const normal = up.clone().multiplyScalar(this.f.mass * 9.80665)
     this.resetLoads()
     this.load(this.points.get(contact)?.joint, contact, normal)
@@ -306,8 +305,7 @@ export class PilotRig {
       q.multiply(
         new Quaternion().setFromAxisAngle(this.spin.clone().normalize(), dt * speed),
       ).normalize()
-    up.set(0, 1, 0).applyQuaternion(q.clone().invert())
-    pos.y = 0.095 - this.f.lowestPoint(up).low
+    pos.y = 0.095 - this.f.groundContact(q, pos).low
   }
   render(aircraft, blend) {
     const body = aircraft.children[0]

@@ -1,5 +1,6 @@
 import './style.css'
 import { FIRST, isParis, heightFor } from './physics.js'
+import { HEADWIND, LAUNCH_X } from './sand.js'
 import {
   angles,
   duplicateParts,
@@ -77,7 +78,7 @@ import {
 import { world } from './world.js'
 import { mountsOnPilot, defaultMount, snapToPilot } from './pilot.js'
 import { parisScene } from './paris.js'
-import { Axis3d, Crosshair, Waves, Wheat, Film, Fuel, Rocket } from 'lucide'
+import { Axis3d, Crosshair, Waves, Wheat, Sunset, Film, Fuel, Rocket } from 'lucide'
 import { partNotes, screwAngle, fanAngle, beatAngle } from './physics.js'
 import { markControls, positionLabels, setupControls, updateControls } from './flight-controls.js'
 import { FlightView, volunteer, filmGrain } from './presentation.js'
@@ -97,6 +98,7 @@ const icons = () =>
       Axis3d,
       Waves,
       Wheat,
+      Sunset,
       Film,
       Fuel,
       Rocket,
@@ -174,7 +176,7 @@ const key = 'flying-contraptions-v1'
 const newId = () =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
 const db = { builds: [], log: [], current: null, sound: true, film: true, count: 0 }
-const courses = ['Meadow', 'Ocean', FIRST, 'Paris']
+const courses = ['Meadow', 'Ocean', 'Dunes', FIRST, 'Paris']
 const courseName = (c) => (c === 'Paris' ? 'Eiffel Tower (top)' : c)
 // Older saves and log entries store a two-way terrain flag.
 const courseOf = (entry) =>
@@ -1271,7 +1273,7 @@ $('#help').onclick = () => {
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
 <p><b>Rotary engines.</b> Each has its own switch. Press E for the first or Shift + 1–9 for a numbered engine. Switching off saves fuel and lets its propeller coast. In a solo build, fit the engine and propeller on the same mount.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
-<p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the Eiffel Tower’s first platform (57 m) or top (300 m). Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
+<p><b>4 · Launch.</b> Click the location above Launch to choose the 120 m cliff (Meadow or Ocean), Dunes or the Eiffel Tower’s first platform (57 m) or top (300 m). Each starts with a 4 m/s push. On Dunes, try Sea Swallow in the ${HEADWIND} m/s headwind over Big Kill Devil Hill. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
 <p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
 <p><b>6 · Meet the volunteers.</b> A fuselage or gondola brings a pilot. An uncontrolled landing leaves a memorial on the hill. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
@@ -1308,8 +1310,9 @@ function options() {
   const towerIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 1v3m-1 0h2c0 9 3 14 8 18h-5a4 4 0 0 0-8 0H3c5-4 8-9 8-18ZM5 16h14M8 11h8"/></svg>'
   $('#terrain').innerHTML =
-    (isParis(db.course) ? towerIcon : icon(db.course === 'Meadow' ? 'wheat' : 'waves')) +
-    courseName(db.course)
+    (isParis(db.course)
+      ? towerIcon
+      : icon({ Meadow: 'wheat', Ocean: 'waves', Dunes: 'sunset' }[db.course])) + courseName(db.course)
   $('#terrain').title = 'Switch to ' + courseName(nextCourse())
   $('#terrain').setAttribute(
     'aria-label',
@@ -1327,6 +1330,7 @@ $('#terrain').onclick = () => {
     options()
     if (isParis(db.course))
       toast('Paris · ' + courseName(db.course) + ' · ' + heightFor(db.course) + ' m')
+    if (db.course === 'Dunes') toast('Big Kill Devil Hill · ' + HEADWIND + ' m/s headwind')
   }
 }
 $('#film').onclick = () => {
@@ -1418,8 +1422,13 @@ function launch() {
   $('#crew').hidden = true
   if (pilot) pilot.parent.visible = true
   flight = new Flight(snapshot.parts, db.course)
-  $('#postcard small').textContent =
-    (db.course === FIRST ? 'Premier étage' : 'Sommet') + ' · ' + heightFor(db.course) + ' m'
+  const dunes = db.course === 'Dunes'
+  $('#speed-label').textContent = dunes ? 'Airspeed' : 'Speed'
+  $('#postcard').lang = dunes ? 'en' : 'fr'
+  $('#postcard span').textContent = dunes ? 'Dunes' : 'Paris'
+  $('#postcard small').textContent = dunes
+    ? 'Big Kill Devil Hill · 1902'
+    : (db.course === FIRST ? 'Premier étage' : 'Sommet') + ' · ' + heightFor(db.course) + ' m'
   env.clearOrbit(orbit.target, orbit.maxDistance, null, buildBounds)
   for (const [i, pack] of flight.chutes) {
     const holder = aircraft.children[i]
@@ -1493,7 +1502,7 @@ function follow() {
   const f = flight
   const { time, intro } = director
   craft.position.copy(director.pos)
-  craft.position.x += 6
+  craft.position.x += LAUNCH_X
   craft.quaternion.copy(director.q)
   for (let i = 0; i < f.design.parts.length; i++) {
     const p = f.design.parts[i]
@@ -1568,8 +1577,8 @@ function follow() {
   }
   displayForces()
   readings[0].textContent = metres(f.distance)
-  readings[1].textContent = metres(f.done ? 0 : f.pos.y)
-  readings[2].textContent = f.vel.length().toFixed(1) + ' m/s'
+  readings[1].textContent = metres(f.done ? 0 : Math.max(0, f.altitude))
+  readings[2].textContent = f.airVelocity().length().toFixed(1) + ' m/s'
   readings[3].textContent = f.time.toFixed(1) + ' s'
 }
 function land() {

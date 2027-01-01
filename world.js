@@ -2,6 +2,8 @@ import * as T from 'three'
 import { Kit, PI, V } from './models.js'
 import { H, FIRST, heightFor, isParis } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
+import { duneScene } from './dunes.js'
+import { HILL, LAUNCH_X, SEA_LEVEL, sandHeight } from './sand.js'
 const tau = PI * 2
 // Flat ivory silhouettes upright in the overhead camera. Each strip
 // gives the top and bottom widths of one section of the ironwork.
@@ -581,13 +583,15 @@ export function world(scene) {
     sign.rotation.y = 0.85
     memorial.add(sign)
   }
-  const targets = [new T.Group(), new T.Group()]
+  let dunes
+  const targets = [new T.Group(), new T.Group(), new T.Group()]
+  const markerSet = (course) => (course === 'Dunes' ? 2 : isParis(course) ? 1 : 0)
   scene.add(...targets)
   function markers(log) {
     targets.forEach((marks, i) =>
       drawMarkers(
         marks,
-        log.filter((f) => isParis(f.course) === !!i),
+        log.filter((f) => markerSet(f.course) === i),
       ),
     )
   }
@@ -605,7 +609,7 @@ export function world(scene) {
       const key = x + ',' + z
       if (seen.has(key)) continue
       seen.add(key)
-      const p = (r, h) => [x + 6, h, z]
+      const p = (r, h) => [x + LAUNCH_X, h, z]
       k.rod(0x21354a, p(0, 0.021), p(0, 0.075), 3, 3, 32)
       for (let [j, c] of [0xffbe38, 0xfff3d9, 0xcd4126].entries())
         k.rod(
@@ -616,8 +620,11 @@ export function world(scene) {
           2.77 - j * 0.884,
           32,
         )
-      if (isParis(course)) towerBadge(k, x + 6, z, markerHeight === heightFor(FIRST))
+      if (isParis(course)) towerBadge(k, x + LAUNCH_X, z, markerHeight === heightFor(FIRST))
     }
+    if (marks === targets[2])
+      for (let i = 0; i < k.pos.length; i += 3)
+        k.pos[i + 1] += sandHeight(k.pos[i] - LAUNCH_X, k.pos[i + 2])
     const mesh = k.mesh(new T.MeshBasicMaterial({ vertexColors: true }))
     mesh.name = 'landing-markers'
     marks.add(mesh)
@@ -628,21 +635,32 @@ export function world(scene) {
     remember,
     terrain(course, flying) {
       const paris = isParis(course)
-      const dry = course !== 'Ocean'
+      const sand = course === 'Dunes'
+      const dry = course !== 'Ocean' && !sand
       const tower = paris && flying
+      if (sand && !dunes) scene.add((dunes = duneScene()))
+      if (dunes) {
+        dunes.visible = sand
+        dunes.position.y = flying ? 0 : summit - HILL
+        targets[2].position.y = dunes.position.y
+      }
+      water.position.y = sand ? dunes.position.y + SEA_LEVEL : 0
       scene.fog.density = paris ? 0.00155 : 0.00119
-      range.visible = !paris
+      range.visible = !paris && !sand
       vapor.position.y = paris ? 138 : -1
-      islands.visible = !paris
-      wind.visible = launch.visible = memorial.visible = base.visible = water.visible = !tower
-      targets[0].visible = !paris
+      islands.visible = !paris && !sand
+      wind.visible = launch.visible = !tower && !(sand && flying)
+      memorial.visible = base.visible = !tower && !sand
+      water.visible = !tower
+      targets[0].visible = !paris && !sand
       targets[1].visible = tower
+      targets[2].visible = sand
       water.material.uniforms.dry.value = dry
-      surf.visible = !dry
+      surf.visible = course === 'Ocean'
       farmland.visible = dry && !tower
     },
     update(camera, time, target, establishing) {
-      if (!range.visible) scene.fog.density = establishing ? 0.00088 : 0.00155
+      if (!range.visible && !dunes?.visible) scene.fog.density = establishing ? 0.00088 : 0.00155
       back.position.copy(camera.position)
       back.position.y -= 182
       sky.position.copy(camera.position)
