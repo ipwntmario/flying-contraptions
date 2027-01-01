@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Kit, PI } from './models.js'
-import { H, PARIS_HEIGHT } from './physics.js'
+import { H, FIRST, PARIS_HEIGHT, heightFor } from './physics.js'
 import { boulevardCrowd } from './spectators.js'
 import { workshopHill } from './world.js'
 
@@ -29,7 +29,70 @@ function flag(k, x, y, z, size) {
   }
 }
 
-// Four tapered, open lattice piers. The short launch ramp clears the upper platform.
+// Open metal galleries. The middle bay on the forward face is the launch point.
+function gallery(k, y, edge, bays, r) {
+  for (const s of [-1, 1])
+    for (const swap of [true, false]) {
+      const p = (u, h, inset = 0) =>
+        swap ? [u, y + h, s * (edge - inset)] : [s * (edge - inset), y + h, u]
+      const bar = (a, b, w, c = iron) => k.rod(c, a, b, w, w, 5)
+      for (let i = -bays; i < bays; i++) {
+        const u = (edge * i) / bays,
+          v = (edge * (i + 1)) / bays
+        const front = !swap && s === 1
+        if (!front || Math.abs((u + v) / 2) > 3.5) {
+          bar(p(u, 0), p(u, 1.18), 0.075)
+          bar(p(v, 0), p(v, 1.18), 0.075)
+          for (const h of [0.16, 1.08]) bar(p(u, h), p(v, h), 0.065, bronze)
+          bar(p(u, 0.16), p(v, 1.08), 0.034)
+          bar(p(v, 0.16), p(u, 1.08), 0.034)
+          k.ball(gold, p(u, 1.21), [0.105, 0.13, 0.105], 0)
+        }
+        bar(p(u, -0.32), p(v, -1.48), 0.09, bronze)
+        bar(p(v, -0.32), p(u, -1.48), 0.09, bronze)
+        bar(p(u, -1.48), p(v, -1.48), 0.12)
+      }
+      // Scalloped promenade set back from the balustrade. Two smaller
+      // openings sit beneath each broad arch, with a finial at the crown.
+      const setback = edge - r * 10
+      for (let bay = -4; bay <= 4; bay++) {
+        const mid = bay * 2 * r
+        const arch = (center, radius, base, thickness, c) => {
+          const point = (j) =>
+            p(
+              center + radius * Math.cos((j * PI) / 16),
+              base + radius * Math.sin((j * PI) / 16),
+              setback,
+            )
+          for (let j = 0; j < 16; j++) bar(point(j), point(j + 1), thickness, c)
+        }
+        const spring = 2.25
+        arch(mid, r, spring, 0.155, bronze)
+        arch(mid, r - 0.26, spring, 0.065, iron)
+        for (const side of [-1, 1]) {
+          const u = mid + side * r
+          arch(mid + (side * r) / 2, r * 0.46, spring, 0.08, iron)
+          bar(p(u, 0, setback), p(u, spring, setback), 0.155)
+          for (const h of [0.2, spring])
+            bar(p(u, h - 0.12, setback), p(u, h + 0.12, setback), 0.26, bronze)
+          if (Math.abs(bay) > 0) bar(p(u, spring, setback), p(u, spring + 1, setback + 1.3), 0.09)
+        }
+        if (bay || swap || s < 0) bar(p(mid, 0, setback), p(mid, spring, setback), 0.085)
+        for (let j = 1; j < 8; j++) {
+          const a = (PI * j) / 8
+          k.ball(
+            gold,
+            p(mid + r * Math.cos(a), spring + r * Math.sin(a), setback - 0.14),
+            [0.085, 0.085, 0.085],
+            0,
+          )
+        }
+        bar(p(mid, spring + r, setback), p(mid, spring + r + 0.55, setback), 0.066)
+        k.ball(gold, p(mid, spring + r + 0.55, setback), [0.14, 0.18, 0.14], 0)
+      }
+    }
+}
+// Four tapered, open lattice piers.
 function eiffel() {
   const k = new Kit()
   const strut = (a, b, r, c = iron) => k.rod(c, a, b, r, r, 4)
@@ -82,12 +145,12 @@ function eiffel() {
       }
       for (let j = 0; j < 24; j++) {
         const x = 3 * j - 36
-        strut(p(x, 53), p(x + 3, 59), 0.34, bronze)
-        strut(p(x, 59), p(x + 3, 53), 0.34, bronze)
+        strut(p(x, 49), p(x + 3, 54), 0.34, bronze)
+        strut(p(x, 54), p(x + 3, 49), 0.34, bronze)
       }
     }
   for (const [y, w] of [
-    [57, 76],
+    [heightFor(FIRST) - 3.5, 76],
     [115, 41],
     [276, 18],
   ]) {
@@ -107,24 +170,19 @@ function eiffel() {
     k.box(0xffdb99, [x, 286, 5.55], [0.64, 4, 0.1])
     k.box(0xffdb99, [5.55, 286, x], [0.1, 4, 0.64])
   }
-  const h = PARIS_HEIGHT - 1.6
-  k.box(iron, [0, h - 0.42, 0], [15, 0.75, 15])
+  gallery(k, heightFor(FIRST) - 1, 38.4, 16, 3.42)
+  const h = PARIS_HEIGHT - 1
+  k.box(iron, [0, h - 1, 0], [14.8, 1.9, 14.8])
+  k.box(bronze, [0, h - 0.12, 0], [15, 0.24, 15])
+  k.box(gold, [0, h - 1.64, 0], [14.98, 0.14, 14.98])
+  gallery(k, h, 7.45, 5, 0.61)
   for (const s of [-1, 1]) {
-    for (let x = 0; x < 34; x += 2) {
-      const pt = (j, y) => [j, h - y, s * 3.4]
-      strut(pt(x, 0), pt(x + 2, 2), 0.111, bronze)
-      strut(pt(x + 2, 0), pt(x, 2), 0.111, bronze)
-      strut(pt(x, 2), pt(x + 2, 2), 0.16)
-      strut(pt(x, 0), pt(x, 1.95), 0.09)
-    }
-    strut([5, 278, s * 3.4], [25, h - 2, s * 3.4], 0.27)
     flag(k, 2, h + 4, s * 6, 2.4)
+    flag(k, 33, heightFor(FIRST) + 5, s * 12, 2.8)
   }
   flag(k, -6, h + 9, 0, 3.2)
-  for (let i = 0; i < 68; i++)
-    k.box(i % 3 === 0 ? 0xb87840 : 0xd59955, [0.25 + i * 0.5, h, 0], [0.493, 0.3, 7.2])
   const m = scenery(k)
-  m.position.x = -30
+  m.position.x = -7.5
   return m
 }
 
@@ -395,7 +453,8 @@ export function parisScene(scene, captions) {
   const flags = scenery(bunting)
   scene.add(flags)
   return {
-    setStage(active, flying) {
+    setStage(active, flying, course) {
+      tower.position.x = course === FIRST ? -38.5 : -7.5
       city.visible = active
       tower.visible = true
       flags.visible = active && !flying

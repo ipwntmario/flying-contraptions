@@ -1,4 +1,5 @@
 import './style.css'
+import { FIRST, isParis, heightFor } from './physics.js'
 import {
   angles,
   duplicateParts,
@@ -173,7 +174,8 @@ const key = 'flying-contraptions-v1'
 const newId = () =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
 const db = { builds: [], log: [], current: null, sound: true, film: true, count: 0 }
-const courses = ['Meadow', 'Ocean', 'Paris']
+const courses = ['Meadow', 'Ocean', FIRST, 'Paris']
+const courseName = (c) => (c === 'Paris' ? 'Eiffel Tower (top)' : c)
 // Older saves and log entries store a two-way terrain flag.
 const courseOf = (entry) =>
   courses.includes(entry.course) ? entry.course : entry.dry === false ? 'Ocean' : 'Meadow'
@@ -1212,7 +1214,7 @@ function log() {
                     ' · ' +
                     escape(f.landing) +
                     ' · ' +
-                    courseOf(f) +
+                    courseName(courseOf(f)) +
                     '</span>'
                   : '') +
                 '</td><td>' +
@@ -1234,7 +1236,7 @@ function confirmReset() {
     'trash-2',
     `
     <p>This permanently erases your builds, favorites, archive, flight log, records, landing markers, memorials and settings for this game in this browser.</p>
-    <p>You’ll start again with a solo pilot, Paris and Film. The premade machines will still be in the Hangar.</p>
+    <p>You’ll start again with a solo pilot, Eiffel Tower (top) and Film. The premade machines will still be in the Hangar.</p>
     <p><b>This cannot be undone.</b></p>
     <div class="actions"><button id="cancel-reset" class="secondary">Cancel</button>
     <button id="confirm-reset" class="secondary danger">Erase game data</button></div>
@@ -1269,7 +1271,7 @@ $('#help').onclick = () => {
 <p><b>3 · Balance the aircraft.</b> Use the crosshair (M) to see the center of mass and check powered propellers. X points forward, Y up and Z across the wings. Start with the wings slightly behind the center of mass and a level tailplane. Mount a propeller 0.56 m ahead of an aligned engine for 18 seconds of power.</p>
 <p><b>Rotary engines.</b> Each has its own switch. Press E for the first or Shift + 1–9 for a numbered engine. Switching off saves fuel and lets its propeller coast. In a solo build, fit the engine and propeller on the same mount.</p>
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
-<p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the 300 m Eiffel Tower. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
+<p><b>4 · Launch.</b> Click the location above Launch to cycle through Meadow, Ocean and Paris. Start with a 4 m/s push from the 120 m cliff or the Eiffel Tower’s first platform (57 m) or top (300 m). Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
 <p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
 <p><b>6 · Meet the volunteers.</b> A fuselage or gondola brings a pilot. An uncontrolled landing leaves a memorial on the hill. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
@@ -1292,10 +1294,10 @@ piano.src = pianoURL
 piano.volume = 0.48
 const grain = filmGrain($('#grain'))
 function locationScene() {
-  const inParis = db.course === 'Paris'
+  const inParis = isParis(db.course)
   env.terrain(db.course, !!flight)
   if (inParis) paris ??= parisScene(scene, $('#spectators'))
-  paris?.setStage(inParis, !!flight)
+  paris?.setStage(inParis, !!flight, db.course)
   document.body.classList.toggle('paris', inParis)
 }
 function nextCourse() {
@@ -1306,9 +1308,13 @@ function options() {
   const towerIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 1v3m-1 0h2c0 9 3 14 8 18h-5a4 4 0 0 0-8 0H3c5-4 8-9 8-18ZM5 16h14M8 11h8"/></svg>'
   $('#terrain').innerHTML =
-    (db.course === 'Paris' ? towerIcon : icon(db.course === 'Meadow' ? 'wheat' : 'waves')) + db.course
-  $('#terrain').title = 'Switch to ' + nextCourse()
-  $('#terrain').setAttribute('aria-label', db.course + ' · Switch to ' + nextCourse())
+    (isParis(db.course) ? towerIcon : icon(db.course === 'Meadow' ? 'wheat' : 'waves')) +
+    courseName(db.course)
+  $('#terrain').title = 'Switch to ' + courseName(nextCourse())
+  $('#terrain').setAttribute(
+    'aria-label',
+    courseName(db.course) + ' · Switch to ' + courseName(nextCourse()),
+  )
   $('#film').innerHTML = icon('film') + 'Film'
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
   $('#film').setAttribute('aria-pressed', !!db.film)
@@ -1319,7 +1325,8 @@ $('#terrain').onclick = () => {
     db.course = nextCourse()
     save()
     options()
-    if (db.course === 'Paris') toast('Paris · Eiffel Tower · 300 m')
+    if (isParis(db.course))
+      toast('Paris · ' + courseName(db.course) + ' · ' + heightFor(db.course) + ' m')
   }
 }
 $('#film').onclick = () => {
@@ -1411,6 +1418,8 @@ function launch() {
   $('#crew').hidden = true
   if (pilot) pilot.parent.visible = true
   flight = new Flight(snapshot.parts, db.course)
+  $('#postcard small').textContent =
+    (db.course === FIRST ? 'Premier étage' : 'Sommet') + ' · ' + heightFor(db.course) + ' m'
   env.clearOrbit(orbit.target, orbit.maxDistance, null, buildBounds)
   for (const [i, pack] of flight.chutes) {
     const holder = aircraft.children[i]
@@ -1548,7 +1557,7 @@ function follow() {
   }
   $('#postcard').hidden = !director.establishing
   $('#credit').hidden = !intro || director.establishing
-  $('#gauges').hidden = !!intro || (f.done && f.course === 'Paris')
+  $('#gauges').hidden = !!intro || (f.done && isParis(f.course))
   $('#crew').hidden = !!intro || f.done
   updateControls(f, intro, paused)
   $('#forces').disabled = !!intro
@@ -1740,7 +1749,7 @@ function animate(now) {
   if (flight?.film && !paused) grain(now)
   sounds()
   env.update(camera, now / 1000, craft.position, director?.establishing)
-  if (flight?.course === 'Paris') paris.update(camera, craft.position, flight, director.time, dt)
+  if (isParis(flight?.course)) paris.update(camera, craft.position, flight, director.time, dt)
   renderer.render(scene, camera)
   positionLabels(camera, !!director?.intro || !!flight?.done)
   const site = !flight && isSolo() && mountsOnPilot[build.parts[selection]?.mount || $('#attach').value]

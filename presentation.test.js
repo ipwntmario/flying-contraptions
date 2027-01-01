@@ -4,6 +4,16 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { Flight, part, presets, properties, judgeLanding, mounts, DT } from './physics.js'
 import { FlightView } from './presentation.js'
 
+test('the first gallery uses the Paris film sequence and a shorter 57 m drop', () => {
+  const f = new Flight([mounts.pilot], 'Eiffel Tower (first platform)')
+  assert.equal(f.pos.y, 57)
+  const view = new FlightView(f, true, null)
+  assert.ok(view.establishing)
+  const top = new Flight([mounts.pilot], 'Paris')
+  while (!f.done) f.step()
+  while (!top.done) top.step()
+  assert.ok(f.time < top.time && f.distance < top.distance)
+})
 test('Paris starts at the tower and preserves the same landing in either camera mode', () => {
   for (const [index, crash] of [false, false, true, true].entries()) {
     const parts = presets[index].parts

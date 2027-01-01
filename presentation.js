@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { DT, enginePowerAt } from './physics.js'
+import { isParis, DT, enginePowerAt } from './physics.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
 export function volunteer(previous) {
@@ -47,7 +47,7 @@ export class FlightView {
     this.film = film
     this.head = head
     this.intro = film && head ? 3.6 : 0
-    this.paris = flight.course === 'Paris'
+    this.paris = isParis(flight.course)
     this.balloon = flight.envelopes.length > 0
     this.compact =
       !!flight.rig &&
@@ -196,6 +196,9 @@ export class FlightView {
             target.x +
             Math.sign(offset[0]) *
               Math.max(Math.abs(camera.position.x - target.x), this.balloon ? 44 : 20 * deployed)
+        // Keep the chase camera in front of the galleries until clear of the tower.
+        if (camera.position.x < 2 && target.x < 24)
+          camera.position.x = target.x + Math.abs(camera.position.x - target.x)
       }
       if (this.f.done) camera.position.y = Math.max(camera.position.y, target.y + 6)
     } else if (

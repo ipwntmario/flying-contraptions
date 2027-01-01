@@ -40,6 +40,31 @@
 #options button:hover {
   background: #ffffff17;
 }
+.paris #options #terrain {
+  white-space: normal;
+  line-height: 1.08;
+  font-size: 13px;
+  min-width: 108px;
+  padding: 2px 4px;
+}
+.paris #options #film {
+  flex: 0 0 auto;
+}
+@media (min-width: 661px) {
+  .paris #options {
+    width: 215px;
+  }
+}
+@media (max-width: 660px) {
+  .paris #options #terrain {
+    width: 98px;
+    min-width: 98px;
+    font-size: 12px;
+  }
+  .paris #options #terrain svg {
+    display: none;
+  }
+}
 #options button svg {
   width: 17px;
   height: 17px;

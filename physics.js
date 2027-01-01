@@ -4,6 +4,9 @@ export const RAD = Math.PI / 180,
   H = 120,
   PARIS_HEIGHT = 300,
   DT = 1 / 120
+export const FIRST = 'Eiffel Tower (first platform)'
+export const isParis = (course) => course === 'Paris' || course === FIRST
+export const heightFor = (course) => (course === FIRST ? 57 : course === 'Paris' ? PARIS_HEIGHT : H)
 export const ENGINE_SECONDS = 18,
   ROCKET_SECONDS = 3
 // Taper over the last second of the combined supply, never between tanks.
@@ -465,7 +468,7 @@ export class Flight {
   constructor(parts, course = 'Meadow') {
     Object.assign(this, properties(parts))
     this.course = course
-    this.pos = new V(0, course === 'Paris' ? PARIS_HEIGHT : H, 0)
+    this.pos = new V(0, heightFor(course), 0)
     this.vel = new V(4, 0, 0)
     this.q = new Quaternion()
     this.w = new V()

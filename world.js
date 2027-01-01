@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Kit, PI, V } from './models.js'
-import { H } from './physics.js'
+import { H, isParis } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
 export const workshopHill = { x: -51, z: 0, radius: 47 }
@@ -554,7 +554,7 @@ export function world(scene) {
     targets.forEach((marks, i) =>
       drawMarkers(
         marks,
-        log.filter((f) => (f.course === 'Paris') === !!i),
+        log.filter((f) => isParis(f.course) === !!i),
       ),
     )
   }
@@ -583,7 +583,7 @@ export function world(scene) {
     clearOrbit,
     remember,
     terrain(course, flying) {
-      const paris = course === 'Paris'
+      const paris = isParis(course)
       const dry = course !== 'Ocean'
       const tower = paris && flying
       scene.fog.density = paris ? 0.00155 : 0.00119
