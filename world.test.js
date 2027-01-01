@@ -4,6 +4,21 @@ import { Box3, Scene, Vector3 } from 'three'
 import { world } from './world.js'
 import { FIRST, H } from './physics.js'
 
+test('the last rough landing seats every survivor and the next landing clears the seats', () => {
+  const scene = new Scene()
+  const env = world(scene)
+  const crew = ['Orville', 'Wilbur', 'Percival']
+  const flight = { crew, injuries: [2, 0, 1], landing: 'Rough landing' }
+  env.remember([flight])
+  const seats = crew.map((name) => scene.getObjectByName(name))
+  assert.equal(new Set(seats.map((seat) => seat.position.z)).size, 3)
+  assert.equal(new Set(seats.map((seat) => seat.children.at(-1).geometry)).size, 3)
+  env.remember([{ landing: 'Smooth landing' }, flight])
+  for (const name of crew) assert.equal(scene.getObjectByName(name), undefined)
+  env.remember([{ pilot: 'Legacy', landing: 'Rough splashdown' }])
+  assert.ok(scene.getObjectByName('Legacy'))
+})
+
 test('Paris badges distinguish new drops, default old markers to the summit and prefer the newest at a tie', () => {
   const scene = new Scene(),
     env = world(scene)

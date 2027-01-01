@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Kit, PI, V } from './models.js'
+import { Kit, PI, V, recoveringPilot } from './models.js'
 import { H, FIRST, heightFor, isParis } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 import { duneScene } from './dunes.js'
@@ -464,7 +464,9 @@ export function world(scene) {
     ray = new T.Ray(),
     box = new T.Box3(),
     hit = new V()
-  let signBoard
+  let signBoard,
+    signHeight = 1,
+    signWidth = 3.32
   function clearOrbit(target, maxRadius, eye, bounds) {
     if (bounds.isEmpty()) {
       focus.copy(target)
@@ -505,7 +507,7 @@ export function world(scene) {
       mesh.material = blocks(x, y, z, s * 0.54, s * 0.54) ? faded : crateMaterial
     }
     if (signBoard) {
-      const dim = blocks(-6.4, H + 1.3, -0.29, 1.32, 1.55)
+      const dim = blocks(-6.4, H + 1.3, -0.29, signWidth * 0.4, 1.55 + signHeight / 2)
       signBoard.material.opacity = dim ? 0.1 : 1
       signBoard.material.depthWrite = !dim
       signBoard.children[0].visible = !dim
@@ -530,8 +532,22 @@ export function world(scene) {
   const memorial = new T.Group()
   scene.add(memorial)
   let graveCount = -1
+  const survivors = new T.Group()
+  launch.add(survivors)
   function remember(log) {
-    const lost = log.filter((f) => f.crash && f.pilot)
+    survivors.clear()
+    const last = log[0]
+    if (last?.landing?.startsWith('Rough')) {
+      const names = last.crew ?? (last.pilot ? [last.pilot] : [])
+      names.forEach((name, i) => {
+        const patient = recoveringPilot(last.injuries?.[i] ?? i % 3)
+        patient.name = name
+        patient.position.set(-6.1 - Math.floor(i / 5) * 1.32, 0, -5.64 + (i % 5) * 0.8)
+        survivors.add(patient)
+      })
+    }
+    const crews = log.filter((f) => f.crash && f.pilot).map((f) => f.crew ?? [f.pilot])
+    const lost = crews.flatMap((names) => names.map((pilot) => ({ pilot })))
     if (lost.length === graveCount) return
     graveCount = lost.length
     memorial.traverse((m) => {
@@ -553,7 +569,12 @@ export function world(scene) {
     memorial.add(grove)
     const timber = new Kit()
     for (const x of [-1.13, 1.13]) timber.box(0x653919, [x, 1.36, 0], [0.13, 2.72, 0.12])
-    timber.box(0x6b3720, [0, 2.76, 0], [3.32, 1, 0.16])
+    const names = crews[0]
+    const columns = Math.ceil(Math.sqrt(names.length / 6))
+    const rows = Math.ceil(names.length / columns)
+    signHeight = Math.min(3, 1 + 0.37 * (rows - 1))
+    signWidth = Math.min(6, 3.32 * columns + 0.24 * (rows - 1))
+    timber.box(0x6b3720, [0, 2.76, 0], [signWidth, signHeight, 0.16])
     const sign = timber.mesh()
     signBoard = sign
     sign.material = sign.material.clone()
@@ -561,22 +582,34 @@ export function world(scene) {
     sign.material.side = T.FrontSide
     const paper = document.createElement('canvas')
     paper.width = 1024
-    paper.height = 300
+    paper.height = Math.round((1024 * signHeight) / signWidth)
     const ctx = paper.getContext('2d')
     ctx.fillStyle = '#512b1c'
-    ctx.fillRect(0, 0, 1024, 300)
+    ctx.fillRect(0, 0, 1024, paper.height)
     ctx.strokeStyle = '#dda75c'
     ctx.lineWidth = 6
-    ctx.strokeRect(8, 8, 1008, 284)
+    ctx.strokeRect(8, 8, 1008, paper.height - 16)
     ctx.textAlign = 'center'
     ctx.fillStyle = '#ffe5ae'
     ctx.font = 'italic 58px Georgia'
-    ctx.fillText('Built in loving memory of', 512, 100)
-    ctx.font = 'bold 76px Georgia'
-    ctx.fillText(lost[0].pilot, 512, 217, 935)
+    ctx.fillText('Built in loving memory of', 512, 86)
+    const spacing = (paper.height - 125) / rows
+    ctx.font = 'bold ' + Math.min(76 / columns, spacing * 0.75) + 'px Georgia'
+    ctx.textBaseline = 'middle'
+    names.forEach((name, i) =>
+      ctx.fillText(
+        name,
+        (1024 * ((i % columns) + 0.5)) / columns,
+        105 + (Math.floor(i / columns) + 0.5) * spacing,
+        935 / columns,
+      ),
+    )
     const map = new T.CanvasTexture(paper)
     map.colorSpace = T.SRGBColorSpace
-    const face = new T.Mesh(new T.PlaneGeometry(3.25, 0.963), new T.MeshBasicMaterial({ map }))
+    const face = new T.Mesh(
+      new T.PlaneGeometry(signWidth - 0.07, signHeight - 0.037),
+      new T.MeshBasicMaterial({ map }),
+    )
     face.position.set(0, 2.76, 0.083)
     sign.add(face)
     sign.position.set(-6.4, H - 0.18, -0.29)

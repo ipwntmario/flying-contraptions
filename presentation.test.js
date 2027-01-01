@@ -4,6 +4,23 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { Flight, part, presets, properties, judgeLanding, mounts, DT } from './physics.js'
 import { FlightView } from './presentation.js'
 
+test('crew portraits follow the establishing shot in seat order and hold the physics clock', () => {
+  const f = new Flight([mounts.fuselage, mounts.gondola], 'Paris')
+  const heads = [{}, {}]
+  const view = new FlightView(f, true, heads)
+  assert.ok(view.establishing)
+  view.advance(2.7, 8)
+  assert.ok(!view.establishing)
+  assert.equal(view.head, heads[0])
+  view.advance(3.7, 8)
+  assert.equal(view.head, heads[1])
+  assert.equal(f.time, 0)
+  view.advance(2.3, 8)
+  assert.equal(view.intro, 0)
+  view.advance(0.1, 1)
+  assert.ok(f.time > 0)
+})
+
 test('the first gallery uses the Paris film sequence and a shorter 57 m drop', () => {
   const f = new Flight([mounts.pilot], 'Eiffel Tower (first platform)')
   assert.equal(f.pos.y, 57)

@@ -24,6 +24,8 @@ import {
   ClipboardPaste,
   Download,
   Link,
+  MapPin,
+  Check,
   Hammer,
   PersonStanding,
   Flame,
@@ -103,6 +105,8 @@ const icons = () =>
       Fuel,
       Rocket,
       Crosshair,
+      MapPin,
+      Check,
       Hammer,
       PersonStanding,
       Flame,
@@ -1212,7 +1216,7 @@ function log() {
                 escape(f.name || lookup(f.id)?.name) +
                 (f.landing
                   ? '<br><span class="note">' +
-                    escape(f.pilot || 'Uncrewed') +
+                    escape(f.crew?.join(' · ') || f.pilot || 'Uncrewed') +
                     ' · ' +
                     escape(f.landing) +
                     ' · ' +
@@ -1275,7 +1279,7 @@ $('#help').onclick = () => {
 <p><b>Fuel and remote rockets.</b> Under Power, add a 12 kg fuel tank for 18 extra seconds shared across working engines. Each tank adds a segment to the fuel bar. Fit RC rockets and press the matching Fire button or key 1–9 in flight. Each burns once for 3 seconds. Regular Skyrockets fire at launch.</p>
 <p><b>4 · Launch.</b> Click the location above Launch to choose the 120 m cliff (Meadow or Ocean), Dunes or the Eiffel Tower’s first platform (57 m) or top (300 m). Each starts with a 4 m/s push. On Dunes, try Sea Swallow in the ${HEADWIND} m/s headwind over Big Kill Devil Hill. Straight-line horizontal distance to first contact counts. Switch off Film for the chase camera.</p>
 <p><b>5 · Ballooning.</b> Start with a fuselage or wicker gondola. Click Hot air balloon and Burner to pair them. Press B to turn all connected burners off or on. Each adds 18 seconds of fuel. Engines and burners share the supply. The gauge shows seconds at full use. Heat takes time to build and fades after cutoff.</p>
-<p><b>6 · Meet the volunteers.</b> A fuselage or gondola brings a pilot. An uncontrolled landing leaves a memorial on the hill. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
+<p><b>6 · Meet the volunteers.</b> Each fuselage and gondola brings a pilot. A crash leaves a memorial for the whole crew. After a rough landing, look for the survivors on the back deck. Under Oddities, try a parachute and press P in flight to open it before impact.</p>
 ${flight ? '' : '<details id="save-options"><summary>Saved game data</summary><p>Reset this game to its starting state on this browser.</p><button id="reset-game" class="secondary danger">Reset game…</button></details>'}`,
     true,
   )
@@ -1302,36 +1306,51 @@ function locationScene() {
   paris?.setStage(inParis, !!flight, db.course)
   document.body.classList.toggle('paris', inParis)
 }
-function nextCourse() {
-  return courses[(courses.indexOf(db.course) + 1) % courses.length]
+function courseIcon(course) {
+  if (isParis(course))
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 1v3m-1 0h2c0 9 3 14 8 18h-5a4 4 0 0 0-8 0H3c5-4 8-9 8-18ZM5 16h14M8 11h8"/></svg>'
+  return icon({ Meadow: 'wheat', Ocean: 'waves', Dunes: 'sunset' }[course])
 }
 function options() {
   locationScene()
-  const towerIcon =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 1v3m-1 0h2c0 9 3 14 8 18h-5a4 4 0 0 0-8 0H3c5-4 8-9 8-18ZM5 16h14M8 11h8"/></svg>'
-  $('#terrain').innerHTML =
-    (isParis(db.course)
-      ? towerIcon
-      : icon({ Meadow: 'wheat', Ocean: 'waves', Dunes: 'sunset' }[db.course])) + courseName(db.course)
-  $('#terrain').title = 'Switch to ' + courseName(nextCourse())
-  $('#terrain').setAttribute(
-    'aria-label',
-    courseName(db.course) + ' · Switch to ' + courseName(nextCourse()),
-  )
+  $('#terrain').innerHTML = courseIcon(db.course) + courseName(db.course)
+  $('#terrain').title = 'Choose environment'
+  $('#terrain').setAttribute('aria-haspopup', 'dialog')
+  $('#terrain').setAttribute('aria-label', 'Choose environment · ' + courseName(db.course))
   $('#film').innerHTML = icon('film') + 'Film'
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
   $('#film').setAttribute('aria-pressed', !!db.film)
   icons()
 }
 $('#terrain').onclick = () => {
-  if (!flight) {
-    db.course = nextCourse()
-    save()
-    options()
-    if (isParis(db.course))
-      toast('Paris · ' + courseName(db.course) + ' · ' + heightFor(db.course) + ' m')
-    if (db.course === 'Dunes') toast('Big Kill Devil Hill · ' + HEADWIND + ' m/s headwind')
+  if (flight) return
+  const details = {
+    Meadow: '120 m cliff · Farmland',
+    Ocean: '120 m cliff · Open water',
+    Dunes: 'Big Kill Devil Hill · ' + HEADWIND + ' m/s headwind',
+    [FIRST]: 'Paris · 57 m above the boulevard',
+    Paris: 'Paris · 300 m above the boulevard',
   }
+  modal(
+    'Choose environment',
+    'map-pin',
+    '<div id="courses">' +
+      courses
+        .map(
+          (c) =>
+            `<button data-course="${c}" aria-pressed="${db.course === c}">${courseIcon(c)}<span>${courseName(c)}<small>${details[c]}</small></span>${db.course === c ? icon('check') : ''}</button>`,
+        )
+        .join('') +
+      '</div>',
+    true,
+  )
+  for (const button of all('#courses button'))
+    button.onclick = () => {
+      db.course = button.dataset.course
+      close()
+      save()
+      options()
+    }
 }
 $('#film').onclick = () => {
   if (!flight) {
@@ -1418,9 +1437,9 @@ function launch() {
   select(-1)
   orbit.enabled = false
   const snapshot = copy(build)
-  const pilot = aircraft.getObjectByName('pilot-head')
+  const heads = aircraft.children.map((part) => part.getObjectByName('pilot-head')).filter(Boolean)
   $('#crew').hidden = true
-  if (pilot) pilot.parent.visible = true
+  for (const head of heads) head.parent.visible = true
   flight = new Flight(snapshot.parts, db.course)
   const dunes = db.course === 'Dunes'
   $('#speed-label').textContent = dunes ? 'Airspeed' : 'Speed'
@@ -1438,9 +1457,16 @@ function launch() {
   }
   locationScene()
   flight.design = snapshot
-  flight.pilot = pilot ? volunteer(db.log[0]?.pilot) : null
+  flight.crew = []
+  while (flight.crew.length < heads.length) {
+    const name = volunteer(db.log[0]?.pilot)
+    let unique = name
+    for (let n = 2; flight.crew.includes(unique); n++) unique = name + ' ' + n
+    flight.crew.push(unique)
+  }
+  flight.pilot = flight.crew[0] ?? null
   flight.film = !!db.film
-  director = new FlightView(flight, flight.film, pilot)
+  director = new FlightView(flight, flight.film, heads)
   setupControls(flight, fireRocket, switchEngine)
   $('#hangar').disabled = true
   $('#hangar').title = 'Return to the workshop to change machines'
@@ -1457,9 +1483,8 @@ function launch() {
           : snapshot.parts.some((p) => p.id === 'crate')
             ? 'I’ve packed for a long journey!'
             : 'What could possibly go wrong?'
-  $('#credit').innerHTML =
-    '<small>Introducing the intrepid</small>' + escape(flight.pilot || '') + '<em>“' + quote + '”</em>'
-  $('#crew').textContent = flight.pilot || 'Uncrewed'
+  flight.quote = quote
+  $('#crew').textContent = flight.crew.join(' · ') || 'Uncrewed'
   $('#cam').hidden = flight.film
   if (flight.film) piano.currentTime = 0
   camera.zoom = 1
@@ -1548,7 +1573,26 @@ function follow() {
   director.frame(camera, craft.position, view)
   // Keep improvised attachments from blocking the volunteer's portrait.
   if (intro && !director.establishing) {
+    const seat = director.seat
+    if (director.credited !== seat) {
+      director.credited = seat
+      $('#credit').innerHTML =
+        '<small>' +
+        (seat ? 'And co-pilot № ' + seat : 'Introducing the intrepid') +
+        '</small>' +
+        escape(f.crew[seat]) +
+        '<em>“' +
+        (seat
+          ? [
+              'I was told this was a train.',
+              'I thought you were steering!',
+              'My luggage is already aboard.',
+            ][(seat - 1) % 3]
+          : f.quote) +
+        '”</em>'
+    }
     const head = director.head
+    for (const other of director.heads) other.parent.visible = other === head
     const subject = head.parent.parent
     const eye = head.getWorldPosition(new V())
     const sight = new T.Raycaster(
@@ -1559,9 +1603,10 @@ function follow() {
     )
     aircraft.updateWorldMatrix(true, true)
     for (const m of aircraft.children) {
-      m.visible = m === subject || !sight.intersectObject(m, false).length
+      m.visible = m === subject || !sight.intersectObject(m, true).length
     }
   } else if (f.film) {
+    if (!f.done) for (const head of director.heads) head.parent.visible = true
     for (const m of aircraft.children) m.visible = true
   }
   $('#postcard').hidden = !director.establishing
@@ -1584,10 +1629,21 @@ function follow() {
 function land() {
   const f = flight,
     record = f.distance > best()
+  const injuries = []
+  if (f.landing.label.startsWith('Rough')) {
+    // Draw without replacement so crews show a mix of treatments.
+    const bag = []
+    while (injuries.length < f.crew.length) {
+      if (!bag.length) bag.push(0, 1, 2)
+      injuries.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0])
+    }
+  }
   db.log.unshift({
     id: f.design.id,
     name: f.design.name,
     pilot: f.pilot,
+    crew: f.crew,
+    injuries,
     crash: f.landing.crash,
     landing: f.landing.label,
     course: f.course,
@@ -1600,7 +1656,8 @@ function land() {
   })
   save()
   env.markers(db.log)
-  if (f.landing.crash && director.head && !f.rig) director.head.parent.visible = false
+  if (f.landing.crash)
+    for (const head of director.heads) if (head.parent.name === 'pilot') head.parent.visible = false
   env.remember(db.log)
   $('#best').textContent = metres(best())
   $('#play').hidden = true
@@ -1619,7 +1676,7 @@ function land() {
     ' · ' +
     f.landing.sink.toFixed(1) +
     ' m/s descent</p><span class="note">' +
-    escape(f.pilot || 'Uncrewed') +
+    escape(f.crew.join(' · ') || 'Uncrewed') +
     '</span><div class="actions"><button id="again" class="secondary">' +
     icon('rotate-ccw') +
     'Retry</button><button id="return" class="primary">' +

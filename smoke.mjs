@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import { shareURL } from './build-code.js'
+import { part } from './physics.js'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -22,6 +23,11 @@ try {
   const snap = async (name) => {
     if (process.env.SCREENSHOTS) await page.screenshot({ path: '.qa/' + name + '.jpg', quality: 94 })
   }
+  const choose = async (course) => {
+    await click('#terrain')
+    assert.equal(await page.locator('#courses button').count(), 5)
+    await click('[data-course="' + course + '"]')
+  }
   const assertStart = async () => {
     await page.waitForSelector('.part')
     assert.equal(await text('#terrain'), 'Eiffel Tower (top)')
@@ -34,9 +40,9 @@ try {
   }
   await assertStart()
   await snap('standalone')
-  await click('#terrain')
+  await choose('Meadow')
   await click('#film')
-  await click('#terrain')
+  await choose('Ocean')
   await click('#mass')
   await click('.part[data-id=wing]')
   await click('#rotate')
@@ -114,7 +120,7 @@ try {
   await page.waitForTimeout(400)
   await snap('phone')
   await page.setViewportSize({ width: 1280, height: 800 })
-  await click('#terrain')
+  await choose('Dunes')
   assert.equal(await text('#terrain'), 'Dunes')
   await page.reload()
   await page.waitForSelector('#terrain')
@@ -125,16 +131,16 @@ try {
   assert.equal(await text('#speed-label'), 'AIRSPEED')
   await snap('dunes')
   await click('#back')
-  await click('#terrain')
+  await choose('Eiffel Tower (first platform)')
   assert.equal(await text('#terrain'), 'Eiffel Tower (first platform)')
   await click('#launch')
   await page.waitForSelector('#gauges')
   assert.ok(parseFloat(await text('#gauges div:nth-child(2) b')) <= 57)
   await snap('first-platform')
   await click('#back')
-  await click('#terrain')
+  await choose('Paris')
   assert.equal(await text('#terrain'), 'Eiffel Tower (top)')
-  await click('#terrain')
+  await choose('Meadow')
   await click('#film')
   await page.selectOption('#category', 'Oddities')
   assert.equal(await page.locator('.part:visible').count(), 8)
@@ -167,7 +173,7 @@ try {
   assert.match(entries[2], /968.4 m/)
   await click('#close')
   await click('#film')
-  await click('#terrain')
+  await choose('Ocean')
   await click('#sound')
   await click('#hangar')
   await click('button:text-is("My builds")')
@@ -213,7 +219,7 @@ try {
   await page.reload()
   await page.waitForSelector('.part')
   assert.equal(await text('#name'), 'Just the pilot')
-  await click('#terrain')
+  await choose('Meadow')
   await click('#hangar')
   await click('button:text-is("Premade")')
   await page.locator('.card .secondary').first().click()
@@ -257,10 +263,7 @@ try {
   assert.ok(await page.isEnabled(first))
   assert.ok(await page.isEnabled(second))
   await click('#back')
-  await click('#terrain')
-  await click('#terrain')
-  await click('#terrain')
-  await click('#terrain')
+  await choose('Paris')
   await page.reload()
   await page.waitForSelector('#terrain')
   assert.equal(await text('#terrain'), 'Eiffel Tower (top)')
@@ -301,7 +304,7 @@ try {
   await click('#log')
   assert.match(await text('tbody'), /Eiffel Tower/)
   await click('#close')
-  await click('#terrain')
+  await choose('Meadow')
   assert.equal(await text('#terrain'), 'Meadow')
   await page.setViewportSize({ width: 1366, height: 768 })
   await click('#hangar')
@@ -484,14 +487,14 @@ try {
   await page.waitForSelector('.sharing button:enabled')
   await click('#close')
   assert.deepEqual(JSON.parse(await readSave()), shared)
-  await click('#terrain')
+  await choose('Dunes')
   assert.equal(await text('#terrain'), 'Dunes')
   await click('#solo')
   await click('#launch')
   await page.waitForSelector('#result', { timeout: 20000 })
   assert.equal(JSON.parse(await readSave()).log[0].course, 'Dunes')
   await click('#return')
-  await click('#terrain')
+  await choose('Eiffel Tower (first platform)')
   assert.equal(await text('#terrain'), 'Eiffel Tower (first platform)')
   await click('#solo')
   await click('#launch')
@@ -499,6 +502,43 @@ try {
   const flights = JSON.parse(await readSave()).log
   assert.equal(flights[0].markerHeight, 57)
   assert.ok(flights.some((f) => f.markerHeight === 300))
+  const twins = {
+    id: 'twins',
+    name: 'Double trouble',
+    parts: [part('fuselage'), part('fuselage', 0, 0, 2)],
+  }
+  await page.evaluate(
+    ([key, build]) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          course: 'Meadow',
+          current: build.id,
+          builds: [build],
+          film: true,
+          sound: false,
+        }),
+      ),
+    [key, twins],
+  )
+  await page.reload()
+  await click('#launch')
+  await page.waitForSelector('#credit')
+  const firstCard = await text('#credit')
+  await page.waitForFunction(
+    () => document.querySelector('#credit').textContent.includes('co-pilot'),
+    null,
+    { timeout: 15000 },
+  )
+  const secondCard = await text('#credit')
+  await page.waitForSelector('#result', { timeout: 25000 })
+  const crash = JSON.parse(await readSave()).log[0]
+  assert.ok(crash.crash)
+  assert.equal(new Set(crash.crew).size, 2)
+  assert.ok(firstCard.includes(crash.crew[0]) && secondCard.includes(crash.crew[1]))
+  await click('#return')
+  await click('#log')
+  for (const name of crash.crew) assert.ok((await text('tbody')).includes(name))
   assert.deepEqual(errors, [])
   console.log(
     'Offline workshop, storage, archive, flights, records, defaults, reset, fuel, rockets, Paris, Dunes, balloons, parachutes, solo pilot, engines, grouping, mirror, QR and build sharing passed.',

@@ -968,6 +968,49 @@ dialog {
 dialog.compact {
   width: min(92%, 480px);
 }
+#courses {
+  display: grid;
+  gap: 8px;
+}
+#courses button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  border: 1px solid var(--edge);
+  background: #ffffff09;
+  border-radius: 9px;
+  padding: 12px 15px;
+  gap: 16px;
+  height: auto;
+  white-space: normal;
+}
+#courses button:hover,
+#courses button[aria-pressed='true'] {
+  background: #ffc45518;
+  border-color: #ffc455;
+  color: #ffc455;
+}
+#courses span {
+  flex: 1;
+}
+#courses svg {
+  width: 27px;
+  height: 27px;
+  color: #ffc455;
+}
+#courses small {
+  display: block;
+  color: #bfccd6;
+  margin-top: 3px;
+  font-weight: 500;
+}
+#crew,
+#result .note {
+  max-width: min(80vw, 440px);
+  white-space: normal;
+  overflow: auto;
+  max-height: 12vh;
+}
 dialog:has(#ticket) {
   width: min(92%, 640px);
 }

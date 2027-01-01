@@ -46,8 +46,9 @@ export class FlightView {
   constructor(flight, film, head) {
     this.f = flight
     this.film = film
-    this.head = head
-    this.intro = film && head ? 3.6 : 0
+    this.heads = Array.isArray(head) ? head : head ? [head] : []
+    this.portraits = film && this.heads.length ? 3.6 + 2.2 * (this.heads.length - 1) : 0
+    this.intro = this.portraits
     this.paris = isParis(flight.course)
     this.dunes = flight.course === 'Dunes'
     this.balloon = flight.envelopes.length > 0
@@ -74,7 +75,14 @@ export class FlightView {
     }
   }
   get establishing() {
-    return this.intro > (this.head ? 3.6 : 0)
+    return this.intro > this.portraits
+  }
+  get seat() {
+    if (!this.intro || this.intro > this.portraits - 3.6) return 0
+    return Math.min(this.heads.length - 1, 1 + Math.floor((this.portraits - this.intro - 3.6) / 2.2))
+  }
+  get head() {
+    return this.heads[this.seat]
   }
   advancePropellers() {
     if (!this.propellers.size) return
@@ -150,16 +158,10 @@ export class FlightView {
       camera.lookAt(target.x, 1.55 + tall, target.z - 4.1 + 0.78 * portrait)
       return
     }
-    if (this.head) {
-      const t = 3.6 - this.intro
-      this.head.rotation.set(
-        0,
-        this.intro ? -1.31 + 0.18 * Math.cos(t * 3) : -0.28,
-        this.intro ? 0.12 * Math.sin(t * 5) : 0,
-        'YXZ',
-      )
-    }
+    if (!this.intro) for (const head of this.heads) head.rotation.set(0, -0.28, 0)
     if (this.intro) {
+      const t = this.portraits - this.intro
+      this.head.rotation.set(0, -1.31 + 0.18 * Math.cos(t * 3), 0.12 * Math.sin(t * 5), 'YXZ')
       const point = this.head.getWorldPosition(new T.Vector3())
       const orient = this.head.parent.getWorldQuaternion(new T.Quaternion())
       const offset = new T.Vector3(0.13, 0.164, 2.02)

@@ -823,8 +823,8 @@ function aviator() {
   arm.rod(wood, [0.293, 0.7, 0.359], [0.348, 0.794, 0.382], 0.089, 0.074)
   arm.ball(wood, [0.39, 0.845, 0.38], [0.098, 0.08, 0.059], 2)
   for (let i = 0; i < 4; i++)
-    arm.ball(0xb3612a, [0.434, 0.904 - i * 0.039, 0.405], [0.057, 0.026, 0.047], 2)
-  arm.rod(wood, [0.35, 0.86, 0.39], [0.309, 0.986, 0.38], 0.052, 0.035)
+    arm.ball(0xb3612a, [0.434, 0.904 - i * 0.039, 0.355], [0.057, 0.026, 0.047], 2)
+  arm.rod(wood, [0.35, 0.86, 0.37], [0.309, 0.986, 0.38], 0.052, 0.035)
   arm.ball(wood, [0.309, 0.986, 0.38], [0.035, 0.035, 0.035])
   const torso = body.mesh(),
     head = face.mesh()
@@ -835,6 +835,45 @@ function aviator() {
   torso.position.x = -1.195
   torso.add(head, arm.mesh())
   return torso
+}
+// Seated at the back of the workshop. Reuse the flying helmet and scarf.
+const patients = []
+export function recoveringPilot(injury) {
+  if (patients[injury]) return patients[injury].clone()
+  const patient = (pilot ??= aviator()).clone()
+  patient.position.x = 0
+  const head = patient.getObjectByName('pilot-head')
+  head.rotation.set(0.12, -0.44 + injury * 0.35, -0.12)
+  const k = new Kit(),
+    coat = 0x513124,
+    plaster = 0xfff6dd
+  k.ball(coat, [0, 0.36, 0], [0.18, 0.19, 0.205])
+  for (const side of [-1, 1]) {
+    const z = side * 0.113,
+      cast = injury === 1 && side === 1
+    const knee = [0.36, 0.34, z],
+      ankle = [cast ? 0.77 : 0.37, cast ? 0.17 : -0.085, z]
+    k.rod(coat, [0, 0.33, z], knee, 0.116)
+    k.ball(coat, knee, [0.113, 0.11, 0.11])
+    k.rod(cast ? plaster : coat, knee, ankle, cast ? 0.124 : 0.1, 0.084)
+    k.ball(cast ? plaster : 0x30201b, [ankle[0] + 0.05, ankle[1], z], [0.16, 0.081, 0.092])
+  }
+  if (injury === 0) {
+    patient.children[1].visible = false
+    k.rod(coat, [0, 0.64, 0.17], [0.16, 0.45, 0.245], 0.093)
+    k.rod(plaster, [0.16, 0.45, 0.245], [0.29, 0.58, -0.08], 0.093)
+    k.rod(plaster, [0.16, 0.45, 0.245], [0, 0.78, -0.12], 0.027)
+    k.rod(plaster, [0.29, 0.58, -0.08], [0, 0.78, 0.12], 0.027)
+  } else if (injury === 2) {
+    for (let i = 0; i < 3; i++) k.ring(plaster, [0, 0.51 + i * 0.063, 0], 0.19, 0.049, flat)
+    k.box(red, [0.24, 0.57, 0], [0.019, 0.13, 0.041])
+    k.box(red, [0.24, 0.57, 0], [0.019, 0.041, 0.13])
+  }
+  k.box(0xb97842, [0, 0.17, 0], [0.45, 0.09, 0.77])
+  for (const z of [-0.26, 0.26]) k.box(bark, [0, -0.026, z], [0.32, 0.31, 0.075])
+  patient.add(k.mesh())
+  patients[injury] = patient
+  return patient.clone()
 }
 export function model(p) {
   const m = (prefabs[p.id] ??= build(p.id)).clone()
