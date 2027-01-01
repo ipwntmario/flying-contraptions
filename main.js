@@ -1,4 +1,5 @@
 import './style.css'
+import { nextName } from './build-names.js'
 import { FIRST, isParis, heightFor } from './physics.js'
 import { HEADWIND, LAUNCH_X } from './sand.js'
 import {
@@ -179,7 +180,7 @@ function toast(msg) {
 const key = 'flying-contraptions-v1'
 const newId = () =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
-const db = { builds: [], log: [], current: null, sound: true, film: true, count: 0 }
+const db = { builds: [], log: [], current: null, sound: true, film: true }
 const courses = ['Meadow', 'Ocean', 'Dunes', FIRST, 'Paris']
 const courseName = (c) => (c === 'Paris' ? 'Eiffel Tower (top)' : c)
 // Older saves and log entries store a two-way terrain flag.
@@ -204,7 +205,7 @@ const library = presets.map((p, i) => ({ ...p, id: 'p' + i, fav: !!db.stars?.['p
 const lookup = (id) => [...library, ...db.builds].find((p) => p.id === id)
 const best = () => db.log.reduce((b, f) => Math.max(b, f.distance), 0)
 // Keep a fresh hangar empty until the starter is edited, named or flown.
-const starter = () => ({ id: null, name: 'Daredevil ' + (db.count + 1), parts: [copy(mounts.pilot)] })
+const starter = () => ({ id: null, name: nextName(db, 'Daredevil'), parts: [copy(mounts.pilot)] })
 let build = copy(lookup(db.current)) ?? starter(),
   selection = -1,
   picking = null,
@@ -472,11 +473,10 @@ canvas.ondrop = (e) => {
 function persist() {
   if (build.id === null) {
     build.id = newId()
-    db.count++
   } else if (build.type || db.log.some((f) => f.id === build.id)) {
     const { name, parts } = build
     build = {
-      name: name.replace(/ Mk [0-9]+$/, '').slice(0, 26) + ' Mk ' + ++db.count,
+      name: nextName(db, name, true),
       parts,
       id: newId(),
     }
@@ -530,7 +530,7 @@ $('#attach').innerHTML = '<option value="">Automatic</option>' + mountOptions
 $('#attach').onchange = () => select(-1)
 function fresh(solo = false) {
   const b = {
-    name: (solo ? 'Daredevil ' : 'Prototype ') + ++db.count,
+    name: nextName(db, solo ? 'Daredevil' : 'Prototype'),
     parts: solo ? [copy(mounts.pilot)] : [],
     id: newId(),
   }

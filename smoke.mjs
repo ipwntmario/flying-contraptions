@@ -554,6 +554,14 @@ try {
   await click('#return')
   await click('#log')
   for (const name of crash.crew) assert.ok((await text('tbody')).includes(name))
+  await click('#close')
+  for (const name of ['Prototype Mk 17', 'The Viper']) {
+    await click('#name')
+    await page.fill('form input', name)
+    await click('form button')
+  }
+  await click('.part[data-id=wing]')
+  assert.equal(await text('#name'), 'The Viper Mk 2')
   assert.deepEqual(errors, [])
   console.log(
     'Offline workshop, storage, archive, flights, records, defaults, reset, fuel, rockets, Paris, Dunes, balloons, parachutes, solo pilot, engines, grouping, mirror, QR and build sharing passed.',

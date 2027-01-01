@@ -6,7 +6,7 @@ Use a desktop browser with WebGL 2 enabled. To play offline, open the downloaded
 
 ## Workshop
 
-Your first session opens in Paris with a solo pilot. He becomes a saved design when you edit, name or launch him. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
+Your first session opens in Paris with a solo pilot. He becomes a saved design when you edit, name or launch him. Returning players resume their selected build. Open Hangar to try the five premade machines, including The Kestrel and The Gasbag. Modifying a premade design creates a personal copy. Editing a machine after a recorded flight starts a new version. Each name has its own revision sequence. For example, rename a flown machine to The Viper and its next edit becomes The Viper Mk 2. Existing marks in the Hangar, archive and Flight Log count toward the next number. Use New build to start empty. Click parts for standard mounting points or drag them onto the center plane, then adjust using the handles or numeric fields.
 
 ## Group and mirror parts
 
