@@ -3,6 +3,7 @@ import { Kit, PI, V } from './models.js'
 import { H } from './physics.js'
 import { cemetery, clearForTree, monuments } from './cemetery.js'
 const tau = PI * 2
+export const workshopRadius = 65
 export function world(scene) {
   let seed = 7251
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
@@ -139,9 +140,41 @@ export function world(scene) {
         7,
       )
   }
-  // The top cone of a 10 m pine reaches 1.02 times its height.
-  const summit = H - 10.8,
+  const summit = H - 1.44,
     forest = []
+  function undergrowth(k, { x, z, h, shade }) {
+    // Reuse the seeded tree attributes so clearing a plot doesn't reshuffle
+    // the remaining plants. All of the low growth fits below deck level.
+    const scale = h / 10
+    const bark = 0x704222,
+      cut = 0xe2ac65
+    if (shade < 0.12 && h > 6) {
+      const angle = x + z
+      const end = (t) => [
+        x + Math.cos(angle) * t * scale,
+        summit + 0.18 * scale,
+        z + Math.sin(angle) * t * scale,
+      ]
+      k.rod(bark, end(-1.28), end(1.28), 0.22 * scale, 0.19 * scale, 9)
+      for (const s of [-1, 1]) k.rod(cut, end(s * 1.28), end(s * 1.3), 0.16 * scale, 0.16 * scale, 9)
+      k.rod(bark, end(0.44), [x, summit + 0.54 * scale, z], 0.095, 0.055, 6)
+    } else if (shade < 0.22) {
+      const top = summit + 0.58 * scale
+      k.rod(bark, [x, summit, z], [x, top, z], 0.44 * scale, 0.3 * scale, 9)
+      k.rod(cut, [x, top, z], [x, top + 0.012, z], 0.26 * scale, 0.26 * scale, 9)
+    } else if (shade < 0.52) {
+      pine(k, x, summit - 0.05, z, 0.52 + scale * 0.62, shade * 2)
+    } else {
+      const radius = 0.28 + 0.45 * scale
+      for (const s of [-1, 1, 0])
+        k.ball(
+          s === 0 ? 0x679441 : shade > 0.75 ? 0x397341 : 0x4c8139,
+          [x + s * radius * 0.66, summit + radius * (s ? 0.22 : 0.4), z + s * radius * 0.34],
+          [radius * 0.86, radius * (s ? 0.6 : 0.83), radius * 0.85],
+          0,
+        )
+    }
+  }
   function cliff(k, x, z, r, h, trees, near = false) {
     const n = near ? 66 : 26
     for (let i = 0; i < n; i++) {
@@ -192,6 +225,16 @@ export function world(scene) {
   cliff(cliffs, -49, -221, 37, 53, 55)
   const bluff = new Kit()
   cliff(bluff, -51, 0, 47, summit, 240, true)
+  // Small clusters beside the foot of the stairs.
+  for (const side of [-1, 1]) {
+    forest.push(
+      { x: -17, z: side * 5, h: 8, shade: 0.75 },
+      { x: -18, z: side * 4, h: 6, shade: 0.39 },
+      { x: -18, z: side * 6, h: 7, shade: 0.16 },
+      { x: -16, z: side * 9, h: 9, shade: 0.05 },
+      { x: -15, z: side * 10.5, h: 9, shade: 0.84 },
+    )
+  }
   const base = bluff.mesh(landMat)
   base.castShadow = false
   scene.add(base)
@@ -255,66 +298,25 @@ export function world(scene) {
       deck.rod(0x704529, [x, -6, 5.7 * s], [x - 5, -0.36, 5.7 * s], 0.34, 0.34, 5)
     }
   }
-  // Rear trestles stand on stone shoes on the summit. All Y values here
-  // are relative to the top of the turntable.
+  // Short timber sleepers on stone piers beneath the two rear beams.
   const ground = summit - H,
-    oak = 0x724121,
-    rail = 0xc6894c
-  function footing(x, z, top, width) {
-    deck.box(0x77736b, [x, ground + 0.14, z], [width + 0.24, 0.32, width + 0.24])
-    deck.box(oak, [x, (ground + top) / 2, z], [width, top - ground, width])
-    deck.box(iron, [x, ground + 0.4, z], [width + 0.04, 0.15, width + 0.04])
-  }
+    oak = 0x724121
   for (const x of [-13.55, -9]) {
-    deck.box(oak, [x, -1.12, 0], [0.5, 0.48, 13.3])
-    for (const z of [-5.7, 0, 5.7]) footing(x, z, -1, 0.52)
-    for (const s of [-1, 1]) {
-      deck.rod(oak, [x, ground + 0.6, 0], [x, -1.25, 5.7 * s], 0.22, 0.22, 4)
-      deck.rod(oak, [x, ground + 0.6, 5.7 * s], [x, -1.25, 0], 0.22, 0.22, 4)
-      deck.box(iron, [x, -1.59, 5.7 * s], [0.56, 0.23, 0.56])
+    deck.box(oak, [x, -0.7, 0], [0.52, 0.4, 13.25])
+    for (const z of [-5.7, 0, 5.7]) {
+      deck.box(0x77736b, [x, ground + 0.17, z], [0.85, 0.4, 0.85])
+      deck.box(oak, [x, -1, z], [0.59, 0.4, 0.59])
+      deck.box(iron, [x, -1.08, z], [0.62, 0.1, 0.62])
     }
   }
-  for (const z of [-5.7, 5.7]) {
-    deck.rod(oak, [-13.55, ground + 0.6, z], [-9, -1.25, z], 0.23, 0.23, 4)
-    deck.rod(oak, [-9, ground + 0.6, z], [-13.55, -1.25, z], 0.23, 0.23, 4)
-  }
-  // Two flights run straight down the cemetery's clear central aisle.
-  // Leave one final step from the last tread onto the grass.
-  const rise = (-0.18 - ground) / 57,
-    run = 0.29,
-    landing = 1.45
-  for (let flight = 0; flight < 2; flight++) {
-    const x = -14.164 - flight * (28 * run + landing),
-      y = -0.18 - flight * 28 * rise
-    const step = (i, z, lift) => [x - i * run, y - i * rise + lift, z]
-    for (let i = 1; i <= 28; i++)
-      deck.box(timber[i % timber.length], step(i - 0.5, 0, -rise / 2 - 0.05), [run + 0.012, 0.1, 1.46])
-    for (const z of [-0.65, 0.65]) {
-      for (const lift of [-0.27, 0.85])
-        deck.rod(
-          lift < 0 ? oak : rail,
-          step(0, z, lift),
-          step(28, z, lift),
-          lift < 0 ? 0.17 : 0.073,
-          undefined,
-          6,
-        )
-      for (let i = 0; i <= 28; i += 4) deck.box(oak, step(i, z, 0.29), [0.1, 1.18, 0.1])
-      for (const i of [7, 14, 21]) footing(x - i * run, z, y - i * rise - 0.2, 0.17)
-      if (!flight) {
-        const end = x - 28 * run
-        deck.rod(rail, step(28, z, 0.85), [end - landing, y - 28 * rise + 0.85, z], 0.073)
-        for (const dx of [0, landing]) footing(end - dx, z, y - 28 * rise - 0.1, 0.21)
-        deck.box(oak, [end - landing / 2, y - 28 * rise - 0.23, z], [landing, 0.23, 0.19])
-      }
-    }
-    if (!flight)
-      for (let i = 0; i < 5; i++)
-        deck.box(
-          timber[i],
-          [x - 28 * run - (i + 0.5) * run, y - 28 * rise - 0.065, 0],
-          [run - 0.006, 0.13, 1.46],
-        )
+  // Six treads and a final step onto the grass in the central aisle.
+  const rise = (-0.18 - ground) / 7
+  const step = (i, z, lift) => [-14.164 - i * 0.3, -0.18 - i * rise + lift, z]
+  for (let i = 1; i <= 6; i++) deck.box(timber[i], step(i - 0.5, 0, -rise / 2 - 0.05), [0.31, 0.1, 1.46])
+  for (const z of [-0.65, 0.65]) {
+    deck.rod(oak, step(0, z, -0.24), step(6, z, -0.24), 0.16, 0.16, 6)
+    deck.rod(0xc6894c, step(0, z, 0.85), step(6, z, 0.85), 0.073)
+    for (const i of [0, 3, 6]) deck.box(oak, step(i, z, 0.29), [0.11, 1.18, 0.11])
   }
   for (let i = 0; i < 5; i++) {
     const x = -8 - (i % 2) * 1.32,
@@ -382,9 +384,19 @@ export function world(scene) {
   const memorial = new T.Group()
   scene.add(memorial)
   let graveCount = -1
-  function remember(log) {
+  function remember(log, target) {
+    // Wide and asymmetric designs can move the orbit away from the turntable.
+    let changed = false
+    for (const tree of forest) {
+      const clearance = workshopRadius + 0.3 + tree.h * 0.23
+      const tall =
+        Math.hypot(tree.x, tree.z) > clearance + 1 &&
+        Math.hypot(tree.x - target.x, tree.z - target.z) > clearance
+      if (tree.tall !== tall) changed = true
+      tree.tall = tall
+    }
     const lost = log.filter((f) => f.crash && f.pilot)
-    if (lost.length === graveCount) return
+    if (lost.length === graveCount && !changed) return
     graveCount = lost.length
     memorial.traverse((m) => {
       m.geometry?.dispose()
@@ -397,8 +409,11 @@ export function world(scene) {
     const plots = cemetery(lost),
       hill = new Kit()
     for (const tree of forest) {
-      if (tree.x > -36 && Math.abs(tree.z) < 1 + tree.h * 0.23) continue
-      if (clearForTree(plots, tree)) pine(hill, tree.x, summit - 0.08, tree.z, tree.h, tree.shade)
+      if (tree.x > -26 && Math.abs(tree.z) < 2.6) continue
+      if (!clearForTree(plots, tree)) continue
+      const { x, z, h, shade } = tree
+      if (tree.tall) pine(hill, x, summit - 0.08, z, h, shade)
+      else undergrowth(hill, tree)
     }
     monuments(hill, plots, summit)
     const grove = hill.mesh(landMat)
