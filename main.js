@@ -768,9 +768,108 @@ function groupPicker(locked, el) {
   $('#join').disabled = picking.size <= locked.length
   $('#join').onclick = () => edit(() => groupParts(build.parts, [...picking]))
 }
-function select(index, selected = null) {
+const inspector = $('#inspector')
+let inspectorPart = -1
+let dragInspector
+const moveInspector = (x, y) => {
+  inspector.style.left =
+    T.MathUtils.clamp(x, 4, Math.max(4, innerWidth - inspector.offsetWidth - 4)) + 'px'
+  inspector.style.top =
+    T.MathUtils.clamp(y, 4, Math.max(4, innerHeight - inspector.offsetHeight - 4)) + 'px'
+  inspector.style.right = 'auto'
+}
+function collapseInspector(collapsed) {
+  inspector.classList.toggle('collapsed', collapsed)
+  const toggle = $('#collapse-inspector')
+  if (!toggle) return
+  toggle.setAttribute('aria-expanded', String(!collapsed))
+  toggle.title = collapsed ? 'Expand part controls' : 'Collapse part controls'
+  toggle.setAttribute('aria-label', toggle.title)
+}
+function fitInspector(reset) {
+  if (inspector.hidden || picking || !gizmo.object) return
+  if (reset) {
+    inspector.removeAttribute('style')
+    collapseInspector(false)
+  }
+  gizmo.getHelper().updateMatrixWorld(true)
+  const handles = gizmo._gizmo.gizmo[mode]
+  const bounds = new T.Box2()
+  for (const mesh of handles.children) {
+    if (!mesh.visible) continue
+    const vertices = mesh.geometry.attributes.position
+    const point = new V()
+    const screen = new T.Vector2()
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(camera)
+      if (Math.abs(point.z) <= 1)
+        bounds.expandByPoint(
+          screen.set(((1 + point.x) * innerWidth) / 2, ((1 - point.y) * innerHeight) / 2),
+        )
+    }
+  }
+  const obstacles = ['#parts', '#expand', '#titlebar', '#tools', '#options', '#launch', 'header']
+    .map((q) => $(q).getBoundingClientRect())
+    .filter((r) => r.width && r.height)
+  if (!bounds.isEmpty()) {
+    obstacles.push({
+      left: bounds.min.x - 8,
+      top: bounds.min.y - 8,
+      right: bounds.max.x + 8,
+      bottom: bounds.max.y + 8,
+    })
+  }
+  const origin = inspector.getBoundingClientRect()
+  function place() {
+    const { width, height } = inspector.getBoundingClientRect()
+    const xs = [origin.left, 4, innerWidth - width - 4]
+    const ys = [origin.top, 4, innerHeight - height - 4]
+    for (const r of obstacles) {
+      xs.push(r.left - width - 4, r.right + 4)
+      ys.push(r.top - height - 4, r.bottom + 4)
+    }
+    let best,
+      distance = Infinity
+    for (const x of xs)
+      for (const y of ys) {
+        if (x < 4 || y < 4 || x + width > innerWidth - 4 || y + height > innerHeight - 4) continue
+        if (
+          obstacles.some((r) => x < r.right && x + width > r.left && y < r.bottom && y + height > r.top)
+        )
+          continue
+        const d = Math.hypot(x - origin.left, y - origin.top)
+        if (d < distance) {
+          best = [x, y]
+          distance = d
+        }
+      }
+    if (best && distance) moveInspector(...best)
+    return !!best
+  }
+  if (!place() && !inspector.classList.contains('collapsed')) {
+    collapseInspector(true)
+    place()
+  }
+}
+inspector.onpointerdown = (e) => {
+  if (e.button !== 0 || !e.target.closest('.heading') || e.target.closest('button') || picking) return
+  const rect = inspector.getBoundingClientRect()
+  dragInspector = { id: e.pointerId, x: e.clientX - rect.left, y: e.clientY - rect.top }
+  inspector.setPointerCapture(e.pointerId)
+  e.preventDefault()
+}
+inspector.onpointermove = (e) => {
+  if (dragInspector?.id === e.pointerId)
+    moveInspector(e.clientX - dragInspector.x, e.clientY - dragInspector.y)
+}
+inspector.onlostpointercapture = () => {
+  dragInspector = null
+}
+function select(index, selected = null, resetInspector = false) {
   const ids = members(build.parts, index)
   const i = ids[0] ?? -1
+  const reset = resetInspector || inspectorPart !== i
+  inspectorPart = i
   selection = i
   picking = selected
   gizmo.detach()
@@ -797,6 +896,8 @@ function select(index, selected = null) {
       m.material.emissive.setHex(j === i ? 0x674000 : 0x126468)
     }
     if (picking) {
+      el.removeAttribute('style')
+      collapseInspector(false)
       groupPicker(ids, el)
       icons()
       return
@@ -816,6 +917,7 @@ function select(index, selected = null) {
       (p.id === 'remote' ? ' #' + rocketChannels(build.parts).get(i) : '') +
       (p.id === 'engine' ? ' E' + properties(build.parts).engines.get(i).number : '') +
       '</h3>' +
+      btn('collapse-inspector', 'chevron-down', 'Collapse part controls') +
       btn('deselect', 'x', 'Deselect') +
       '</div><span class="cap">' +
       (p.group
@@ -869,6 +971,12 @@ function select(index, selected = null) {
       $('#mount').onchange = (e) => remount(i, e.target.value)
     }
     $('#deselect').onclick = () => select(-1)
+    $('#collapse-inspector').onclick = () => {
+      collapseInspector(!el.classList.contains('collapsed'))
+      const rect = el.getBoundingClientRect()
+      if (rect.bottom > innerHeight - 4 || rect.right > innerWidth - 4)
+        moveInspector(rect.left, rect.top)
+    }
     const move = mode === 'translate',
       values = move ? p.p : p.r
     values.forEach((v, j) => {
@@ -897,6 +1005,10 @@ function select(index, selected = null) {
     })
   }
   icons()
+  if (p) {
+    collapseInspector(el.classList.contains('collapsed'))
+    if (reset || !el.style.left) fitInspector(reset)
+  }
 }
 let before
 // Keep the preview and the saved transforms on the same grid while dragging.
@@ -990,7 +1102,7 @@ canvas.addEventListener('pointerup', (e) => {
     select(-1)
     return
   }
-  select(aircraft.children.indexOf(part))
+  select(aircraft.children.indexOf(part), null, true)
 })
 function fold(hidden) {
   $('#parts').hidden = hidden
@@ -1720,7 +1832,11 @@ $('#cam').onclick = () => {
   follow()
 }
 onresize = () => {
-  if (!flight) return center()
+  if (!flight) {
+    center()
+    fitInspector(false)
+    return
+  }
   size()
   if (flight.film) director.origin = null
   follow()

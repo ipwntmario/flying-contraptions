@@ -867,9 +867,27 @@ option {
 }
 #inspector {
   width: 220px;
+  max-width: calc(100vw - 8px);
   max-height: calc(100dvh - var(--bar) - 210px);
   overflow: auto;
   scrollbar-width: thin;
+}
+#inspector:has(#collapse-inspector) {
+  min-height: 48px;
+}
+#inspector:has(#collapse-inspector) .heading {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#inspector.collapsed {
+  width: max-content;
+}
+#inspector.collapsed > :not(.heading) {
+  display: none;
+}
+#inspector.collapsed #collapse-inspector svg {
+  rotate: 180deg;
 }
 .assembly-actions {
   display: flex;
