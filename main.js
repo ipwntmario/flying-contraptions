@@ -226,9 +226,9 @@ orbit.enablePan = false
 orbit.maxPolarAngle = Math.PI * 0.497
 orbit.minDistance = 3
 orbit.maxDistance = 65
-let backEdge = 0
+const buildBounds = new T.Box3()
 function clearWorkshopView() {
-  if (!flight) env.clearOrbit(orbit.target, orbit.getDistance(), backEdge)
+  if (!flight) env.clearOrbit(orbit.target, orbit.maxDistance, camera.position, buildBounds)
 }
 orbit.addEventListener('change', clearWorkshopView)
 const ray = new T.Raycaster(),
@@ -698,9 +698,9 @@ function rebuild() {
   craft.position.setScalar(0)
   craft.updateMatrixWorld(true)
   const bounds = new T.Box3().setFromObject(aircraft, true)
-  backEdge = bounds.isEmpty() ? 0 : bounds.min.x
-  clearWorkshopView()
   craft.position.y = H + (build.parts.length ? -bounds.min.y : 1.5)
+  buildBounds.copy(bounds).translate(craft.position)
+  clearWorkshopView()
   const large = build.parts.filter((p) => p.id === 'balloon' || p.id === 'soarer').length
   if (largeParts !== large || (isSolo() && aircraft.children.length !== previousCount)) center()
   previousCount = aircraft.children.length
@@ -1411,6 +1411,7 @@ function launch() {
   $('#crew').hidden = true
   if (pilot) pilot.parent.visible = true
   flight = new Flight(snapshot.parts, db.course)
+  env.clearOrbit(orbit.target, orbit.maxDistance, null, buildBounds)
   for (const [i, pack] of flight.chutes) {
     const holder = aircraft.children[i]
     pack.silk = holder.children[0] ?? chuteModel()

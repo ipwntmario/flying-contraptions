@@ -264,17 +264,21 @@ export function world(scene) {
     iron = 0x34393b,
     brass = 0xdba34e,
     rope = 0xd9bc84
+  const crates = []
   function crate(x, y, z, s) {
-    deck.box(0xa26539, [x, y + s / 2, z], [s, s, s])
+    const kit = new Kit()
+    kit.box(0xa26539, [x, y + s / 2, z], [s, s, s])
     for (let j of [-1, 1]) {
       for (let t of [-1, 1]) {
-        deck.box(0xd09657, [x + t * s * 0.44, y + s / 2, z + j * s * 0.5], [s * 0.12, s, 0.05])
-        deck.box(0xc18748, [x + j * s * 0.5, y + s / 2, z + t * s * 0.44], [0.05, s, s * 0.12])
-        deck.box(0xda9f60, [x, y + s * (0.5 + j * 0.44), z], [s + 0.05, 0.12 * s, s + 0.05])
+        kit.box(0xd09657, [x + t * s * 0.44, y + s / 2, z + j * s * 0.5], [s * 0.12, s, 0.05])
+        kit.box(0xc18748, [x + j * s * 0.5, y + s / 2, z + t * s * 0.44], [0.05, s, s * 0.12])
+        kit.box(0xda9f60, [x, y + s * (0.5 + j * 0.44), z], [s + 0.05, 0.12 * s, s + 0.05])
       }
-      deck.box(0xcb8d4e, [x, y + s / 2, z + j * s * 0.5], [s * 1.17, s * 0.11, 0.05], [0, 0, 0.785])
-      deck.box(0xc5844d, [x + j * s * 0.5, y + s / 2, z], [0.05, s * 0.11, s * 1.17], [0.785, 0, 0])
+      kit.box(0xcb8d4e, [x, y + s / 2, z + j * s * 0.5], [s * 1.17, s * 0.11, 0.05], [0, 0, 0.785])
+      kit.box(0xc5844d, [x + j * s * 0.5, y + s / 2, z], [0.05, s * 0.11, s * 1.17], [0.785, 0, 0])
     }
+    const mesh = kit.mesh()
+    crates.push({ x, y: H + y + s / 2, z, s, mesh })
   }
   const timber = [0xb47744, 0xbd8349, 0xc88a51, 0xc28a54, 0xb77d4a, 0xd39758, 0xcf9050]
   for (let i = 0; i < 58; i++) deck.box(pick(timber), [-14 + i * 0.335, -0.34, 0], [0.328, 0.32, 13.4])
@@ -378,10 +382,10 @@ export function world(scene) {
   deck.rod(iron, [-8.5, -0.19, -3.15], pole, 0.073, 0.043)
   deck.ball(brass, [-8.5, 4.53, -3.15], [0.108, 0.108, 0.108])
   const launch = deck.mesh()
+  for (const { mesh } of crates) launch.add(mesh)
   launch.position.y = H
   scene.add(launch, wind)
-  // Bake both sizes once. Switching the visible triangles keeps the forest
-  // in one draw call and avoids rebuilding the hill during camera movement.
+  // Bake both sizes once and batch opaque and faded plants separately.
   const plants = new Kit()
   for (const tree of forest) {
     const { x, z, h, shade } = tree
@@ -393,7 +397,13 @@ export function world(scene) {
       pine(plants, x, summit - 0.08, z, h, shade)
     tree.end = plants.pos.length / 3
   }
-  const woods = plants.mesh(landMat)
+  const faded = landMat.clone()
+  faded.transparent = true
+  faded.opacity = 0.055
+  faded.side = T.FrontSide
+  const crateMaterial = crates[0].mesh.material
+  faded.depthWrite = false
+  const woods = plants.mesh([landMat, faded])
   woods.name = 'workshop-woods'
   woods.castShadow = false
   base.add(woods)
@@ -401,28 +411,70 @@ export function world(scene) {
     T.DynamicDrawUsage,
   )
   woods.geometry.setIndex(indices)
-  let lastRadius = 0,
-    lastX = 0,
-    lastZ = 0
-  function clearOrbit(target, distance, backEdge) {
-    // Give a long tail another 12 m of breathing room behind its tip.
-    const radius = Math.ceil(Math.max(18, distance, target.x - backEdge + 12) - 1e-6)
-    if (lastRadius === radius && target.x === lastX && target.z === lastZ) return
-    lastRadius = radius
-    lastX = target.x
-    lastZ = target.z
-    refreshWoods()
+  const focus = new V(),
+    extent = new V(),
+    ray = new T.Ray(),
+    box = new T.Box3(),
+    hit = new V()
+  let signBoard
+  function clearOrbit(target, maxRadius, eye, bounds) {
+    if (bounds.isEmpty()) {
+      focus.copy(target)
+      extent.setScalar(1)
+    } else {
+      bounds.getCenter(focus)
+      bounds.getSize(extent).multiplyScalar(0.5)
+    }
+    const length = eye ? eye.distanceTo(focus) : 0
+    if (eye) ray.set(eye, ray.direction.subVectors(focus, eye).normalize())
+    // Expand each obstacle by the build's apparent size at that depth.
+    // The sightline ends at the build, leaving scenery behind it opaque.
+    function blocks(x, y, z, w, h) {
+      if (!length) return false
+      hit.set(x, y, z).sub(eye)
+      const depth = hit.dot(ray.direction)
+      if (depth > length + w) return false
+      const scale = T.MathUtils.clamp(depth / length, 0, 1)
+      box.min.set(x - w, y - h, z - w).addScaledVector(extent, -scale)
+      box.max.set(x + w, y + h, z + w).addScaledVector(extent, scale)
+      return box.containsPoint(eye) || !!(ray.intersectBox(box, hit) && hit.distanceTo(eye) <= length)
+    }
+    let changed = false
+    for (const tree of forest) {
+      const { x, z, h, high, end } = tree
+      const distance = Math.hypot(x - target.x, z - target.z)
+      const tall = end > high && distance > maxRadius * 0.28 + h * 0.23 && x < bounds.min.x - 3
+      const height = tall ? h : 2.3
+      const dim =
+        distance <= maxRadius + 3 &&
+        blocks(x, summit + height / 2, z, tall ? h * 0.23 : 0.75, height / 2)
+      if (tree.tall !== tall || tree.dim !== dim) changed = true
+      tree.tall = tall
+      tree.dim = dim
+    }
+    if (changed) refreshWoods()
+    for (const { x, y, z, s, mesh } of crates) {
+      mesh.material = blocks(x, y, z, s * 0.54, s * 0.54) ? faded : crateMaterial
+    }
+    if (signBoard) {
+      const dim = blocks(-6.4, H + 1.3, -0.29, 1.32, 1.55)
+      signBoard.material.opacity = dim ? 0.1 : 1
+      signBoard.material.depthWrite = !dim
+      signBoard.children[0].visible = !dim
+    }
   }
   function refreshWoods() {
     let count = 0
-    for (const tree of forest) {
-      if (tree.hidden) continue
-      const { x, z, h, low, high, end } = tree
-      // Shorter pines return first, with room for the entire crown.
-      const clearance = lastRadius + h * 0.23 + 0.5 + (h - 3) * 0.85
-      const tall = end > high && Math.hypot(x - lastX, z - lastZ) > clearance
-      const stop = tall ? end : high
-      for (let i = tall ? high : low; i < stop; i++) indices.array[count++] = i
+    woods.geometry.clearGroups()
+    for (const dim of [false, true]) {
+      const start = count
+      for (const tree of forest) {
+        if (tree.hidden || !!tree.dim !== dim) continue
+        const { low, high, end, tall } = tree
+        const stop = tall ? end : high
+        for (let i = tall ? high : low; i < stop; i++) indices.array[count++] = i
+      }
+      if (count > start) woods.geometry.addGroup(start, count - start, Number(dim))
     }
     indices.needsUpdate = true
     woods.geometry.setDrawRange(0, count)
@@ -436,10 +488,8 @@ export function world(scene) {
     graveCount = lost.length
     memorial.traverse((m) => {
       m.geometry?.dispose()
-      if (m.material?.map) {
-        m.material.map.dispose()
-        m.material.dispose()
-      }
+      m.material?.map?.dispose()
+      if (m.material && m.material !== landMat) m.material.dispose()
     })
     memorial.clear()
     const plots = cemetery(lost),
@@ -457,6 +507,10 @@ export function world(scene) {
     for (const x of [-1.13, 1.13]) timber.box(0x653919, [x, 1.36, 0], [0.13, 2.72, 0.12])
     timber.box(0x6b3720, [0, 2.76, 0], [3.32, 1, 0.16])
     const sign = timber.mesh()
+    signBoard = sign
+    sign.material = sign.material.clone()
+    sign.material.transparent = true
+    sign.material.side = T.FrontSide
     const paper = document.createElement('canvas')
     paper.width = 1024
     paper.height = 300
