@@ -811,7 +811,16 @@ function fitInspector(reset) {
         )
     }
   }
-  const obstacles = ['#parts', '#expand', '#titlebar', '#tools', '#options', '#launch', 'header']
+  const obstacles = [
+    '#parts',
+    '#expand',
+    '#mount-choice',
+    '#titlebar',
+    '#tools',
+    '#options',
+    '#launch',
+    'header',
+  ]
     .map((q) => $(q).getBoundingClientRect())
     .filter((r) => r.width && r.height)
   if (!bounds.isEmpty()) {
@@ -1430,11 +1439,22 @@ function courseIcon(course) {
 }
 function options() {
   locationScene()
-  $('#terrain').innerHTML = courseIcon(db.course) + courseName(db.course)
+  $('#terrain').innerHTML =
+    courseIcon(db.course) +
+    '<span class="option-copy"><small>Environment</small><span class="option-value">' +
+    courseName(db.course) +
+    '</span></span>'
   $('#terrain').title = 'Choose environment'
   $('#terrain').setAttribute('aria-haspopup', 'dialog')
   $('#terrain').setAttribute('aria-label', 'Choose environment · ' + courseName(db.course))
-  $('#film').innerHTML = icon('film') + 'Film'
+  $('#film').innerHTML =
+    icon('film') +
+    '<span class="option-copy"><small>Camera</small><span class="option-value">' +
+    (db.film
+      ? 'Film'
+      : '<span class="desktop-camera">Film</span><span class="mobile-camera">Chase</span>') +
+    '</span></span>'
+  $('#film').setAttribute('aria-label', 'Film camera')
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
   $('#film').setAttribute('aria-pressed', !!db.film)
   icons()
