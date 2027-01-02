@@ -27,14 +27,14 @@
   display: flex;
   gap: 3px;
   padding: 4px;
-  width: 198px;
+  width: 215px;
   border-radius: 10px;
 }
 #options button {
   color: #e8edf1;
   gap: 7px;
   flex: 1;
-  min-height: 34px;
+  min-height: 38px;
   font-size: 14px;
 }
 #options button:hover {
@@ -50,18 +50,18 @@
 .paris #options #film {
   flex: 0 0 auto;
 }
-@media (min-width: 661px) {
-  .paris #options {
-    width: 215px;
-  }
-}
 #options button svg {
   width: 17px;
   height: 17px;
 }
-#options small,
-.mobile-camera {
-  display: none;
+#options .option-copy {
+  min-width: 0;
+}
+#options small {
+  display: block;
+  font-size: 10px;
+  margin-bottom: 3px;
+  opacity: 0.8;
 }
 #postcard {
   position: absolute;
@@ -284,7 +284,7 @@
 }
 @media (max-width: 1160px) {
   #options {
-    width: 156px;
+    width: 215px;
     bottom: calc(var(--pad) + 68px);
     gap: 0;
   }
@@ -1888,24 +1888,15 @@ td svg.lucide {
     line-height: 1;
     text-align: center;
   }
-  #options button svg,
-  .desktop-camera {
-    display: none;
-  }
-  #options .option-copy {
-    min-width: 0;
+  #options button svg {
+    width: 14px;
+    height: 14px;
   }
   #options small {
-    display: block;
-    font-size: 10px;
-    margin-bottom: 3px;
-    opacity: 0.8;
+    margin-bottom: 1px;
   }
   #options #film {
     border-left: 1px solid var(--edge);
-  }
-  .mobile-camera {
-    display: inline;
   }
   #name {
     font-size: 18px;

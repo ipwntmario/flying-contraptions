@@ -1450,9 +1450,7 @@ function options() {
   $('#film').innerHTML =
     icon('film') +
     '<span class="option-copy"><small>Camera</small><span class="option-value">' +
-    (db.film
-      ? 'Film'
-      : '<span class="desktop-camera">Film</span><span class="mobile-camera">Chase</span>') +
+    (db.film ? 'Film' : 'Chase') +
     '</span></span>'
   $('#film').setAttribute('aria-label', 'Film camera')
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
