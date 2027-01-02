@@ -1440,18 +1440,20 @@ function courseIcon(course) {
 function options() {
   locationScene()
   $('#terrain').innerHTML =
+    '<span class="option-copy"><small>Environment</small><span class="option-row">' +
     courseIcon(db.course) +
-    '<span class="option-copy"><small>Environment</small><span class="option-value">' +
+    '<span class="option-value">' +
     courseName(db.course) +
-    '</span></span>'
+    '</span></span></span>'
   $('#terrain').title = 'Choose environment'
   $('#terrain').setAttribute('aria-haspopup', 'dialog')
   $('#terrain').setAttribute('aria-label', 'Choose environment · ' + courseName(db.course))
   $('#film').innerHTML =
+    '<span class="option-copy"><small>Camera</small><span class="option-row">' +
     icon('film') +
-    '<span class="option-copy"><small>Camera</small><span class="option-value">' +
+    '<span class="option-value">' +
     (db.film ? 'Film' : 'Chase') +
-    '</span></span>'
+    '</span></span></span>'
   $('#film').setAttribute('aria-label', 'Film camera')
   $('#film').title = db.film ? 'Return to the chase camera' : 'Watch a sepia newsreel with ragtime piano'
   $('#film').setAttribute('aria-pressed', !!db.film)

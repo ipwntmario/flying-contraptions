@@ -57,6 +57,12 @@
 #options .option-copy {
   min-width: 0;
 }
+#options .option-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
 #options small {
   display: block;
   font-size: 10px;
@@ -1925,6 +1931,21 @@ td svg.lucide {
   }
 }
 @media (max-width: 460px) {
+  #mount-choice {
+    padding-inline: 5px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #attach {
+    width: 76px;
+    min-width: 0;
+    font-size: 12px;
+  }
+  #tools button {
+    width: 26px;
+  }
+}
+@media (max-width: 389px) {
   #mount-choice {
     margin-bottom: 49px;
   }
