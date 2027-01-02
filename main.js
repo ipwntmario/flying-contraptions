@@ -770,6 +770,7 @@ function groupPicker(locked, el) {
 }
 const inspector = $('#inspector')
 let inspectorPart = -1
+let inspectorManuallyExpanded = false
 let dragInspector
 const moveInspector = (x, y) => {
   inspector.style.left =
@@ -789,9 +790,13 @@ function collapseInspector(collapsed) {
 function fitInspector(reset) {
   if (inspector.hidden || picking || !gizmo.object) return
   if (reset) {
+    inspectorManuallyExpanded = false
     inspector.removeAttribute('style')
     collapseInspector(false)
   }
+  // Opening the phone keyboard can resize the viewport several times.
+  // Hiding the active input would blur it and dismiss the keyboard.
+  if (inspector.matches(':has(input:focus)')) return
   gizmo.getHelper().updateMatrixWorld(true)
   const handles = gizmo._gizmo.gizmo[mode]
   const bounds = new T.Box2()
@@ -859,7 +864,7 @@ function fitInspector(reset) {
     if (best && distance) moveInspector(...best)
     return !!best
   }
-  if (!place() && !inspector.classList.contains('collapsed')) {
+  if (!place() && !inspectorManuallyExpanded && !inspector.classList.contains('collapsed')) {
     collapseInspector(true)
     place()
   }
@@ -985,7 +990,8 @@ function select(index, selected = null, resetInspector = false) {
     }
     $('#deselect').onclick = () => select(-1)
     $('#collapse-inspector').onclick = () => {
-      collapseInspector(!el.classList.contains('collapsed'))
+      inspectorManuallyExpanded = el.classList.contains('collapsed')
+      collapseInspector(!inspectorManuallyExpanded)
       const rect = el.getBoundingClientRect()
       if (rect.bottom > canvas.clientHeight - 4 || rect.right > canvas.clientWidth - 4)
         moveInspector(rect.left, rect.top)

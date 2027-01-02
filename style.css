@@ -1918,7 +1918,7 @@ td svg.lucide {
   }
   #inspector {
     top: calc(var(--bar) + 55px);
-    max-height: calc(100dvh - var(--bar) - 350px);
+    max-height: max(150px, calc(100dvh - var(--bar) - 350px));
   }
   #inspector p {
     display: none;
